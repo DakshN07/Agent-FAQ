@@ -1,121 +1,229 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Calendar, Plus, ChevronRight, Loader2, Hash } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import {
+  Calendar,
+  Plus,
+  ArrowUpRight,
+  Hash,
+  Copy,
+  Check,
+  Layers,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
+import { useActiveEvent } from "@/components/dashboard/DashboardShell";
+import { DashboardPage, PageHeader, LoadingState } from "@/components/dashboard/PageChrome";
+import { SpotlightCard, MagneticButton } from "@/components/ui/MotionPrimitives";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { cn } from "@/lib/utils";
+
+const GRADIENTS = [
+  "from-indigo-500/25 via-violet-500/10 to-transparent",
+  "from-sky-500/25 via-indigo-500/10 to-transparent",
+  "from-emerald-500/25 via-teal-500/10 to-transparent",
+  "from-amber-500/20 via-rose-500/10 to-transparent",
+];
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const router = useRouter();
+  const { events, eventId, ready, setActiveEventId, refreshEvents } = useActiveEvent();
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    api.getEvents()
-      .then((data) => {
-        if (!cancelled && Array.isArray(data)) setEvents(data);
-      })
-      .catch((e: any) => {
-        if (!cancelled) setLoadError(e?.message || "Could not load events");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, []);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshEvents();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const copyCode = async (e: React.MouseEvent, id: string, code: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+    } catch {
+      /* ignore clipboard failures */
+    }
+  };
+
+  const openWorkspace = (id: string) => {
+    setActiveEventId(id);
+    router.push("/dashboard");
+  };
+
+  const formatDate = (value?: string) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { dateStyle: "medium" });
+  };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Events</h1>
-          <p className="text-muted-foreground mt-1">Manage your events and AI contexts.</p>
-        </div>
-        <Link
-          href="/dashboard/events/create"
-          className="bg-foreground text-background hover:bg-foreground/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-lg flex items-center gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          Create Event
-        </Link>
-      </div>
-
-      {loading ? (
-        <div className="py-16 text-center flex items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading events…
-        </div>
-      ) : loadError ? (
-        <div className="py-16 text-center text-sm text-red-400 bg-red-500/5 border border-red-500/20 rounded-xl">
-          {loadError}
-        </div>
-      ) : events.length === 0 ? (
-        <div className="py-16 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mb-4">
-            <Calendar className="w-6 h-6 text-muted-foreground" />
-          </div>
-          <h3 className="font-medium mb-1">No events yet</h3>
-          <p className="text-sm text-muted-foreground max-w-[280px] mb-6">
-            Create your first event to start training the AI on its context.
-          </p>
-          <Link
-            href="/dashboard/events/create"
-            className="bg-foreground text-background hover:bg-foreground/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-lg flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            Create Event
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {events.map((event, i) => (
-            <div
-              key={event._id || event.inviteCode || i}
-              className="group relative rounded-xl border border-border bg-card overflow-hidden hover:border-muted-foreground/50 transition-all duration-300 shadow-sm hover:shadow-xl cursor-pointer"
+    <DashboardPage className="max-w-6xl">
+      <PageHeader
+        eyebrow="Workspaces · events"
+        title="Events"
+        description="Each event is an isolated AI context — its own FAQs, vector index, channels, inbox and team. Switch between them from the top bar at any time."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-white/20 hover:text-white disabled:opacity-40"
             >
-              <div className={`h-32 w-full bg-gradient-to-br ${i % 3 === 0 ? "from-indigo-500 via-purple-500 to-pink-500" : i % 3 === 1 ? "from-blue-600 to-cyan-500" : "from-emerald-600 to-teal-500"}`} />
-              <div className="p-5">
-                <div className="flex justify-between items-start mb-2">
-                  <h3 className="font-semibold text-lg leading-tight">{event.name}</h3>
-                </div>
-                {event.description && (
-                  <p className="text-sm text-muted-foreground line-clamp-2 mb-3">{event.description}</p>
-                )}
-                <div className="space-y-2 text-sm text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4" />
-                    {event.createdAt ? new Date(event.createdAt).toLocaleDateString() : "—"}
-                  </div>
-                  {event.inviteCode && (
-                    <div className="flex items-center gap-2">
-                      <Hash className="w-4 h-4" />
-                      <span className="font-mono">{event.inviteCode}</span>
-                    </div>
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} strokeWidth={1.5} />
+              Refresh
+            </button>
+            <Link href="/dashboard/events/create">
+              <MagneticButton size="sm" pull={3}>
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Create event
+              </MagneticButton>
+            </Link>
+          </>
+        }
+      />
+
+      {!ready ? (
+        <LoadingState label="Loading events…" />
+      ) : events.length === 0 ? (
+        <SpotlightCard className="flex flex-col items-center justify-center px-6 py-16 text-center" interactive={false}>
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/10">
+            <Calendar className="h-6 w-6 text-indigo-300" strokeWidth={1.5} />
+          </span>
+          <h3 className="mt-4 text-base font-semibold tracking-[-0.02em] text-white">No events yet</h3>
+          <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-zinc-400">
+            Create your first event to give the AI context to learn from. A starter FAQ set is
+            generated automatically after you save.
+          </p>
+          <Link href="/dashboard/events/create" className="mt-5">
+            <MagneticButton size="sm" pull={3}>
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Create event
+            </MagneticButton>
+          </Link>
+        </SpotlightCard>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {events.map((event: any, i: number) => {
+            const id = event._id || event.inviteCode || String(i);
+            const isActive = event._id === eventId;
+            const gradient = GRADIENTS[i % GRADIENTS.length];
+            return (
+              <motion.div
+                key={id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <SpotlightCard
+                  className={cn(
+                    "group flex h-full flex-col overflow-hidden",
+                    isActive && "border-indigo-400/25"
                   )}
-                </div>
+                  interactive
+                >
+                  {/* Header band */}
+                  <div className="relative h-24 overflow-hidden border-b border-white/[0.06] bg-black/30">
+                    <div className={cn("absolute inset-0 bg-gradient-to-br", gradient)} />
+                    <div className="absolute inset-0 bg-dot-grid opacity-50" />
+                    <div className="absolute left-4 top-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.05] backdrop-blur">
+                        <Layers className="h-4 w-4 text-indigo-200" strokeWidth={1.5} />
+                      </span>
+                      {isActive && (
+                        <StatusBadge tone="brand" dot>
+                          Active
+                        </StatusBadge>
+                      )}
+                    </div>
+                    {event.inviteCode && (
+                      <button
+                        type="button"
+                        onClick={(e) => copyCode(e, id, event.inviteCode)}
+                        title="Copy invite code"
+                        className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-black/30 px-2.5 py-1 font-mono text-[10px] text-zinc-200 backdrop-blur transition-colors hover:border-white/25 hover:text-white"
+                      >
+                        <Hash className="h-3 w-3" strokeWidth={1.5} />
+                        {event.inviteCode}
+                        {copiedId === id ? (
+                          <Check className="h-3 w-3 text-emerald-400" strokeWidth={2} />
+                        ) : (
+                          <Copy className="h-3 w-3 text-zinc-500" strokeWidth={1.5} />
+                        )}
+                      </button>
+                    )}
+                  </div>
 
-                <div className="mt-6 pt-4 border-t border-border flex items-center justify-between text-sm font-medium text-foreground group-hover:text-accent-foreground transition-colors">
-                  Manage Event
-                  <ChevronRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
-                </div>
-              </div>
-            </div>
-          ))}
+                  <div className="flex flex-1 flex-col p-5">
+                    <h3 className="text-[15px] font-semibold leading-snug tracking-[-0.02em] text-white">
+                      {event.name || "Untitled event"}
+                    </h3>
+                    {event.description ? (
+                      <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-zinc-400">
+                        {event.description}
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-[12px] italic text-zinc-600">No description yet</p>
+                    )}
 
-          {/* Empty State / Create New Card */}
+                    <div className="mt-4 flex items-center gap-2 font-mono text-[10px] text-zinc-500">
+                      <Calendar className="h-3 w-3" strokeWidth={1.5} />
+                      Created {formatDate(event.createdAt)}
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
+                      <button
+                        type="button"
+                        onClick={() => openWorkspace(event._id)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+                      >
+                        {isActive ? "Open workspace" : "Switch to event"}
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                          strokeWidth={1.5}
+                        />
+                      </button>
+                      {isActive && (
+                        <span className="font-mono text-[10px] text-indigo-300">current</span>
+                      )}
+                    </div>
+                  </div>
+                </SpotlightCard>
+              </motion.div>
+            );
+          })}
+
+          {/* Create-new card */}
           <Link
             href="/dashboard/events/create"
-            className="rounded-xl border border-dashed border-border bg-transparent hover:bg-card/50 transition-colors flex flex-col items-center justify-center p-6 text-center min-h-[300px] cursor-pointer group"
+            className="group flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.1] bg-white/[0.01] p-6 text-center transition-colors hover:border-indigo-400/30 hover:bg-indigo-500/[0.04]"
           >
-            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-              <Plus className="w-6 h-6 text-muted-foreground group-hover:text-foreground" />
-            </div>
-            <h3 className="font-medium mb-1">Create New Event</h3>
-            <p className="text-sm text-muted-foreground max-w-[200px]">Set up a new event and train the AI on its context.</p>
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] transition-transform group-hover:scale-105 group-hover:border-indigo-400/30">
+              <Plus className="h-5 w-5 text-zinc-400 transition-colors group-hover:text-indigo-300" strokeWidth={1.5} />
+            </span>
+            <h3 className="mt-4 text-sm font-semibold tracking-[-0.02em] text-white">
+              Create new event
+            </h3>
+            <p className="mt-1.5 max-w-[210px] text-[12px] leading-relaxed text-zinc-500">
+              Set up a new event context and let the AI draft starter FAQs.
+            </p>
+            <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-indigo-300/80">
+              <Sparkles className="h-3 w-3" strokeWidth={1.5} />
+              AI auto-seeded
+            </span>
           </Link>
         </div>
       )}
-    </div>
+    </DashboardPage>
   );
 }

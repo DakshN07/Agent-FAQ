@@ -2,8 +2,23 @@
 
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { CheckCircle, Shield, ArrowRight, Loader2, AlertCircle } from "lucide-react";
+import {
+  CheckCircle,
+  Shield,
+  ArrowRight,
+  Loader2,
+  AlertCircle,
+  Lock,
+  User,
+  Mail,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { api } from "@/lib/api";
+import AuthShell from "@/components/auth/AuthShell";
+import { MagneticButton } from "@/components/ui/MotionPrimitives";
+import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
+import { cn } from "@/lib/utils";
 
 function InviteContent() {
   const searchParams = useSearchParams();
@@ -17,6 +32,7 @@ function InviteContent() {
 
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -29,13 +45,13 @@ function InviteContent() {
     // This only surfaces the invite details for display; validity is enforced by
     // the /api/auth/accept-invite endpoint using the server's JWT secret.
     try {
-      const payloadBase64 = token.split('.')[1];
+      const payloadBase64 = token.split(".")[1];
       if (!payloadBase64) {
         setError("This invitation link appears to be invalid.");
         setIsLoading(false);
         return;
       }
-      const payload = JSON.parse(atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')));
+      const payload = JSON.parse(atob(payloadBase64.replace(/-/g, "+").replace(/_/g, "/")));
       if (!payload?.email || !payload?.organization) {
         setError("This invitation link appears to be invalid or has expired.");
         setIsLoading(false);
@@ -43,9 +59,9 @@ function InviteContent() {
       }
       setInviteData({
         email: payload.email,
-        organization: payload.organization
+        organization: payload.organization,
       });
-    } catch (e) {
+    } catch {
       setError("This invitation link appears to be invalid or has expired.");
     }
 
@@ -71,122 +87,191 @@ function InviteContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0B0F19] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-purple-500 animate-spin" />
-      </div>
+      <AuthShell title="Checking your invitation" subtitle="Validating the signed invite link…">
+        <div className="flex items-center justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-indigo-400" strokeWidth={1.5} />
+        </div>
+      </AuthShell>
     );
   }
 
   if (error && !inviteData) {
     return (
-      <div className="min-h-screen bg-[#0B0F19] flex items-center justify-center p-4">
-        <div className="bg-[#131825] border border-white/10 rounded-2xl p-8 max-w-md w-full text-center">
-          <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Shield className="w-8 h-8 text-red-500" />
-          </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Invalid Invitation</h1>
-          <p className="text-gray-400 mb-6">{error}</p>
-          <button
+      <AuthShell title="Invalid invitation" subtitle="This link can't be used to join a workspace.">
+        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/25 bg-rose-500/10">
+            <Shield className="h-5 w-5 text-rose-400" strokeWidth={1.5} />
+          </span>
+          <p className="mt-4 text-sm leading-relaxed text-zinc-400">{error}</p>
+          <MagneticButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="mt-5"
             onClick={() => router.push("/")}
-            className="bg-white/5 hover:bg-white/10 text-white px-6 py-2 rounded-lg font-medium transition-colors"
+            pull={3}
           >
-            Go to Homepage
-          </button>
+            Go to homepage
+          </MagneticButton>
         </div>
-      </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background decorations */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600/20 rounded-full blur-[120px]" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-blue-600/20 rounded-full blur-[120px]" />
-
-      <div className="bg-[#131825]/80 backdrop-blur-xl border border-white/10 rounded-3xl p-8 max-w-md w-full relative z-10 shadow-2xl">
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg rotate-3">
-            <CheckCircle className="w-8 h-8 text-white" />
+    <AuthShell
+      title="You're invited"
+      subtitle={
+        <>
+          You&apos;ve been invited to join{" "}
+          <span className="font-medium text-indigo-300">{inviteData?.organization}</span>. Set up
+          your account to start collaborating in the workspace.
+        </>
+      }
+    >
+      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15">
+          <CheckCircle className="h-4 w-4 text-indigo-300" strokeWidth={1.5} />
+        </span>
+        <div className="min-w-0">
+          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+            Joining workspace
           </div>
-          <h1 className="text-2xl font-bold text-white mb-2">You're Invited!</h1>
-          <p className="text-gray-400">
-            You've been invited to join <span className="text-purple-400 font-semibold">{inviteData?.organization}</span>.
-          </p>
+          <div className="truncate text-sm font-medium text-white">
+            {inviteData?.organization}
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/[0.07] px-3.5 py-3 text-xs leading-relaxed text-rose-200"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" strokeWidth={1.5} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleAcceptInvite} className="space-y-4">
+        <div>
+          <label htmlFor="invite-email" className={labelClass}>
+            Email address
+          </label>
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+              strokeWidth={1.5}
+            />
+            <input
+              id="invite-email"
+              type="email"
+              value={inviteData?.email || ""}
+              disabled
+              className={cn(inputClass, "cursor-not-allowed py-2.5 pl-10 pr-10 text-zinc-400")}
+            />
+            <Shield
+              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500"
+              strokeWidth={1.5}
+            />
+          </div>
         </div>
 
-        {error && (
-          <div className="mb-5 flex items-center gap-2 p-3 text-xs bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleAcceptInvite} className="space-y-5">
-          <div>
-            <label className="block text-sm font-medium text-gray-400 mb-1.5">Email Address</label>
-            <div className="relative">
-              <input
-                type="email"
-                value={inviteData?.email}
-                disabled
-                className="w-full bg-black/40 border border-white/5 rounded-xl px-4 py-3 text-gray-300 cursor-not-allowed"
-              />
-              <div className="absolute inset-y-0 right-3 flex items-center">
-                <Shield className="w-4 h-4 text-emerald-500" />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">Your Full Name</label>
+        <div>
+          <label htmlFor="invite-name" className={labelClass}>
+            Your full name
+          </label>
+          <div className="relative">
+            <User
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+              strokeWidth={1.5}
+            />
             <input
+              id="invite-name"
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="John Doe"
-              className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+              autoComplete="name"
+              className={cn(inputClass, "py-2.5 pl-10")}
             />
           </div>
+        </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">Create Password</label>
+        <div>
+          <label htmlFor="invite-password" className={labelClass}>
+            Create password
+          </label>
+          <div className="relative">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+              strokeWidth={1.5}
+            />
             <input
-              type="password"
+              id="invite-password"
+              type={showPassword ? "text" : "password"}
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+              autoComplete="new-password"
+              className={cn(inputClass, "py-2.5 pl-10 pr-10")}
             />
-            <p className="text-xs text-gray-500 mt-1">Must be at least 8 characters long.</p>
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 transition-colors hover:text-zinc-200"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+              ) : (
+                <Eye className="h-4 w-4" strokeWidth={1.5} />
+              )}
+            </button>
           </div>
+          <p className="mt-2 text-[11px] text-zinc-500">Must be at least 8 characters long.</p>
+        </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting || !name || !password}
-            className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-3.5 rounded-xl font-medium shadow-lg hover:shadow-purple-500/40 transition-all flex items-center justify-center gap-2 mt-4 disabled:opacity-70 disabled:cursor-not-allowed group"
-          >
-            {isSubmitting ? (
-              <><Loader2 className="w-5 h-5 animate-spin" /> Setting up your account...</>
-            ) : (
-              <>Accept Invitation <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" /></>
-            )}
-          </button>
-        </form>
+        <MagneticButton
+          type="submit"
+          disabled={isSubmitting || !name || !password}
+          size="lg"
+          className="mt-2 w-full"
+          pull={4}
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+              Setting up your account…
+            </>
+          ) : (
+            <>
+              Accept invitation
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </>
+          )}
+        </MagneticButton>
+      </form>
 
-        <p className="text-center text-xs text-gray-500 mt-6">
-          By accepting this invitation, you agree to our Terms of Service and Privacy Policy.
-        </p>
-      </div>
-    </div>
+      <p className="mt-6 text-center text-[11px] leading-relaxed text-zinc-600">
+        By accepting this invitation, you agree to our Terms of Service and Privacy Policy.
+      </p>
+    </AuthShell>
   );
 }
 
 export default function InvitePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0B0F19] flex items-center justify-center"><Loader2 className="w-8 h-8 text-purple-500 animate-spin" /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#050507]">
+          <Loader2 className="h-6 w-6 animate-spin text-indigo-400" strokeWidth={1.5} />
+        </div>
+      }
+    >
       <InviteContent />
     </Suspense>
   );

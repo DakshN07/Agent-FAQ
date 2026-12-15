@@ -1,55 +1,68 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles, Mail, ArrowRight } from "lucide-react";
+import { Mail, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
+import AuthShell from "@/components/auth/AuthShell";
+import { MagneticButton } from "@/components/ui/MotionPrimitives";
 
 export default function RegisterMemberPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-black text-white relative overflow-hidden">
-      {/* Background Gradients */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-blue-600/20 blur-[120px] mix-blend-screen" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/20 blur-[120px] mix-blend-screen" />
-
-      <div className="w-full max-w-md p-8 relative z-10">
-        <div className="flex flex-col items-center mb-10">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-lg shadow-blue-500/20 mb-4">
-            <Mail className="h-6 w-6 text-white" />
+    <AuthShell
+      title="You were invited to a team"
+      subtitle="Team members join an organization through a secure invite link sent to their email. If you received an invitation email, open the link it contains to create your account and join."
+    >
+      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15">
+            <Mail className="h-4 w-4 text-indigo-300" strokeWidth={1.5} />
+          </span>
+          <div>
+            <div className="text-sm font-medium text-white">Check your inbox</div>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-500">
+              Your admin sent a signed invitation link that expires for safety.
+            </p>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-center">You were invited to a team</h1>
-          <p className="text-gray-400 mt-2 text-center text-sm max-w-sm">
-            Team members join an organization through a secure invite link sent to their email. If you received
-            an invitation email, open the link it contains to create your account and join.
-          </p>
         </div>
+      </div>
 
-        <div className="flex flex-col gap-3">
-          <Link
-            href="/invite"
-            className="flex items-center justify-center gap-2 w-full rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 transition-all group"
-          >
-            Continue with my invite link
-            <ArrowRight className="ml-1 h-4 w-4 transform group-hover:translate-x-1 transition-transform" />
-          </Link>
-          <Link
-            href="/login"
-            className="flex items-center justify-center w-full rounded-md border border-white/10 px-4 py-2.5 text-sm font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-all"
-          >
-            I already have an account — Sign In
-          </Link>
-        </div>
+      <div className="mt-5 flex flex-col gap-3">
+        <MagneticButton
+          href="/invite"
+          size="lg"
+          className="w-full"
+          pull={4}
+        >
+          Continue with my invite link
+          <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+        </MagneticButton>
+        <Link
+          href="/login"
+          className="flex w-full items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-sm font-medium text-zinc-300 transition-colors hover:border-white/20 hover:text-white"
+        >
+          I already have an account — Sign in
+        </Link>
+      </div>
 
-        <p className="text-center text-sm text-gray-500 mt-8">
+      <div className="mt-6 space-y-2 text-center text-xs text-zinc-500">
+        <p>
           Want to create an organization instead?{" "}
-          <Link href="/register/org" className="text-white font-medium hover:underline">
+          <Link
+            href="/register/org"
+            className="font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+          >
             Register an organization
           </Link>
         </p>
-
-        <div className="mt-8 flex items-center justify-center gap-2 text-xs text-gray-600">
-          <Sparkles className="w-3.5 h-3.5" />
+        <p className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-600">
+          <Sparkles className="h-3 w-3 text-indigo-300" strokeWidth={1.5} />
           Invite codes are issued by your organization&apos;s admin.
-        </div>
+        </p>
       </div>
-    </div>
+
+      <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-white/[0.06] pt-5 font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-600">
+        <ShieldCheck className="h-3 w-3 text-emerald-400" strokeWidth={1.5} />
+        Signed invite · server-verified
+      </div>
+    </AuthShell>
   );
 }

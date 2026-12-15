@@ -1,11 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles, Building, ArrowRight, Lock, User, Mail, Loader2, AlertCircle } from "lucide-react";
+import {
+  Sparkles,
+  Building,
+  ArrowRight,
+  Lock,
+  User,
+  Mail,
+  Loader2,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Check,
+} from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import MistralKeyStep from "@/components/MistralKeyStep";
+import AuthShell from "@/components/auth/AuthShell";
+import { MagneticButton } from "@/components/ui/MotionPrimitives";
+import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
+import { cn } from "@/lib/utils";
 
 type Step = "account" | "mistral";
 
@@ -14,6 +30,7 @@ export default function RegisterOrgPage() {
   const [adminName, setAdminName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("account");
@@ -29,17 +46,20 @@ export default function RegisterOrgPage() {
         username: adminName || orgName,
         email,
         password,
-        role: "admin"
+        role: "admin",
       });
 
       // Save user & org details
-      localStorage.setItem('agent_faq_user', JSON.stringify({
-        username: adminName,
-        org: orgName,
-        email: email,
-        role: 'admin'
-      }));
-      localStorage.setItem('onboarding_orgName', orgName);
+      localStorage.setItem(
+        "agent_faq_user",
+        JSON.stringify({
+          username: adminName,
+          org: orgName,
+          email: email,
+          role: "admin",
+        })
+      );
+      localStorage.setItem("onboarding_orgName", orgName);
 
       // Account exists — send them to the AI-key step before the dashboard.
       // This is where the user is pointed at console.mistral.ai to get their
@@ -54,141 +74,210 @@ export default function RegisterOrgPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-black text-white relative overflow-hidden">
-      {/* Background Gradients */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/20 blur-[120px] mix-blend-screen" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-blue-600/20 blur-[120px] mix-blend-screen" />
-
-      <div className="w-full max-w-md p-8 relative z-10">
-        <div className="flex flex-col items-center mb-10">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500 to-blue-600 shadow-lg shadow-purple-500/20 mb-4">
-            <Sparkles className="h-6 w-6 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-center">
-            {step === "account" ? "Create Organization" : "Connect your AI"}
-          </h1>
-          <p className="text-gray-400 mt-2 text-center text-sm">
-            {step === "account"
-              ? "Set up your organization to start managing events."
-              : "One last step and your AI assistant is ready."}
-          </p>
-        </div>
-
-        {/* Progress indicator */}
-        {step === "mistral" && (
-          <div className="flex items-center justify-center gap-2 mb-6 text-[11px] text-gray-500">
-            <span className="flex items-center gap-1.5 text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              Account created
-            </span>
-            <span className="w-8 h-px bg-white/15" />
-            <span className="flex items-center gap-1.5 text-purple-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
-              Add AI key
-            </span>
-          </div>
-        )}
-
-        <div className="bg-white/5 border border-white/10 backdrop-blur-md rounded-2xl p-8 space-y-6">
-          {error && (
-            <div className="flex items-center gap-2 p-3 text-xs bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
+    <AuthShell
+      title={step === "account" ? "Create your organization" : "Connect your AI"}
+      subtitle={
+        step === "account"
+          ? "Set up your organization to start managing events and an autonomous support agent."
+          : "One last step and your AI assistant is ready. You can also skip and add a key later from Settings."
+      }
+      wide={step === "mistral"}
+    >
+      {/* Progress indicator */}
+      <div className="mb-5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+        <span
+          className={cn(
+            "flex items-center gap-1.5",
+            step === "mistral" ? "text-emerald-400" : "text-indigo-300"
           )}
+        >
+          <span
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              step === "mistral" ? "bg-emerald-400" : "bg-indigo-400"
+            )}
+          />
+          Account
+        </span>
+        <span className="h-px w-8 bg-white/[0.12]" />
+        <span
+          className={cn(
+            "flex items-center gap-1.5",
+            step === "mistral" ? "text-indigo-300" : "text-zinc-600"
+          )}
+        >
+          <span
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              step === "mistral" ? "bg-indigo-400" : "bg-zinc-700"
+            )}
+          />
+          AI key
+        </span>
+      </div>
 
-          {/* ---- Step 1: account details ---- */}
-          {step === "account" && (
-          <form className="space-y-4" onSubmit={handleRegister}>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Organization Name</label>
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/[0.07] px-3.5 py-3 text-xs leading-relaxed text-rose-200"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" strokeWidth={1.5} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* ---- Step 1: account details ---- */}
+      {step === "account" && (
+        <form onSubmit={handleRegister} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="reg-org" className={labelClass}>
+                Organization name
+              </label>
               <div className="relative">
-                <input 
-                  className="flex h-10 w-full rounded-md border border-white/10 bg-black/50 px-3 py-2 pl-10 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
-                  placeholder="Acme Corp" 
+                <Building
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+                  strokeWidth={1.5}
+                />
+                <input
+                  id="reg-org"
+                  className={cn(inputClass, "py-2.5 pl-10")}
+                  placeholder="Acme Corp"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  required 
+                  required
                 />
-                <Building className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Admin Name</label>
+            <div>
+              <label htmlFor="reg-name" className={labelClass}>
+                Admin name
+              </label>
               <div className="relative">
-                <input 
-                  className="flex h-10 w-full rounded-md border border-white/10 bg-black/50 px-3 py-2 pl-10 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
-                  placeholder="Jane Doe" 
+                <User
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+                  strokeWidth={1.5}
+                />
+                <input
+                  id="reg-name"
+                  className={cn(inputClass, "py-2.5 pl-10")}
+                  placeholder="Jane Doe"
                   value={adminName}
                   onChange={(e) => setAdminName(e.target.value)}
-                  required 
+                  required
                 />
-                <User className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
               </div>
             </div>
+          </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Email Address</label>
-              <div className="relative">
-                <input 
-                  className="flex h-10 w-full rounded-md border border-white/10 bg-black/50 px-3 py-2 pl-10 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
-                  placeholder="admin@acme.com" 
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required 
-                />
-                <Mail className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
-              </div>
+          <div>
+            <label htmlFor="reg-email" className={labelClass}>
+              Work email
+            </label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+                strokeWidth={1.5}
+              />
+              <input
+                id="reg-email"
+                className={cn(inputClass, "py-2.5 pl-10")}
+                placeholder="admin@acme.com"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
             </div>
-            
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-200">Password</label>
-              <div className="relative">
-                <input 
-                  className="flex h-10 w-full rounded-md border border-white/10 bg-black/50 px-3 py-2 pl-10 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
-                  placeholder="••••••••" 
-                  type="password" 
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required 
-                />
-                <Lock className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
-              </div>
+          </div>
+
+          <div>
+            <label htmlFor="reg-password" className={labelClass}>
+              Password
+            </label>
+            <div className="relative">
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600"
+                strokeWidth={1.5}
+              />
+              <input
+                id="reg-password"
+                className={cn(inputClass, "py-2.5 pl-10 pr-10")}
+                placeholder="At least 8 characters"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 transition-colors hover:text-zinc-200"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.5} />
+                )}
+              </button>
             </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+              At least 8 characters. You&apos;ll be registered as the organization admin.
+            </p>
+          </div>
 
-            <button 
-              disabled={isLoading}
-              className="flex items-center justify-center w-full rounded-md bg-gradient-to-r from-purple-600 to-blue-600 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 transition-all mt-6 group disabled:opacity-50 cursor-pointer"
-            >
-              {isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  Continue
-                  <ArrowRight className="ml-2 h-4 w-4 transform group-hover:translate-x-1 transition-transform" />
-                </>
-              )}
-            </button>
-          </form>
-          )}
+          <MagneticButton
+            type="submit"
+            disabled={isLoading}
+            size="lg"
+            className="mt-2 w-full"
+            pull={4}
+          >
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+            ) : (
+              <>
+                Continue
+                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+              </>
+            )}
+          </MagneticButton>
+        </form>
+      )}
 
-          {/* ---- Step 2: bring-your-own Mistral API key ---- */}
-          {step === "mistral" && (
-            <MistralKeyStep onDone={() => router.push("/dashboard")} />
-          )}
+      {/* ---- Step 2: bring-your-own Mistral API key ---- */}
+      {step === "mistral" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs text-emerald-300">
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            Account created — add your Mistral key to activate the agent.
+          </div>
+          <MistralKeyStep onDone={() => router.push("/dashboard")} />
         </div>
+      )}
 
-        {step === "account" && (
-        <p className="text-center text-sm text-gray-400 mt-8">
-          Already have an organization?{" "}
-          <Link href="/login" className="text-white font-medium hover:underline">
-            Sign In
-          </Link>
-        </p>
-        )}
-      </div>
-    </div>
+      {step === "account" && (
+        <div className="mt-6 space-y-2 text-center text-xs text-zinc-500">
+          <p className="flex items-center justify-center gap-1.5">
+            <Sparkles className="h-3 w-3 text-indigo-300" strokeWidth={1.5} />
+            Self-learning FAQ agent for Discord, Slack, Telegram &amp; web.
+          </p>
+          <p>
+            Already have an organization?{" "}
+            <Link
+              href="/login"
+              className="font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+            >
+              Sign in
+            </Link>
+          </p>
+        </div>
+      )}
+    </AuthShell>
   );
 }

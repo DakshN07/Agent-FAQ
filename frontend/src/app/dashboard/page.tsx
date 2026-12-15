@@ -1,286 +1,548 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Home, MessageSquare, Bot, Database, BarChart3, Shield, Settings, 
-  Sparkles, ShieldCheck, ChevronRight, Activity, Bell, Wifi, Radio, AlertTriangle, LogOut
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import {
+  MessageSquare,
+  CheckCircle2,
+  Inbox,
+  Gauge,
+  ArrowUpRight,
+  Sparkles,
+  Database,
+  Zap,
+  Settings as SettingsIcon,
+  ArrowRight,
 } from "lucide-react";
-import DashboardViews from "@/components/DashboardViews";
-import AppErrorBoundary from "@/components/AppErrorBoundary";
-import { api, getStoredActiveEventId, setStoredActiveEventId, getStoredUser } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useActiveEvent } from "@/components/dashboard/DashboardShell";
+import {
+  DashboardPage,
+  PageHeader,
+  LoadingState,
+  ErrorState,
+  NoEventState,
+  SectionLabel,
+} from "@/components/dashboard/PageChrome";
+import {
+  PlatformBarChart,
+  ResolutionDonut,
+  MiniSparkline,
+} from "@/components/dashboard/Charts";
+import {
+  SpotlightCard,
+  CountUp,
+  relativeTime,
+} from "@/components/ui/MotionPrimitives";
+import {
+  StatusBadge,
+  CHANNEL_META,
+  normalizeChannel,
+} from "@/components/ui/StatusBadge";
+import {
+  getChannelKey,
+  getConfidence,
+  getConversationStatus,
+  getStatusLabel,
+  getUserLabel,
+} from "@/components/dashboard/utils";
+import { cn } from "@/lib/utils";
 
-export default function DashboardPage() {
-  const [activeTab, setActiveTab] = useState("Overview");
-  const [isSidebarHovered, setIsSidebarHovered] = useState(false);
-  const [orgName, setOrgName] = useState("Your Organization");
-  const [activeEventId, setActiveEventId] = useState<string>("");
-  const [userInitial, setUserInitial] = useState("U");
-  const [connectedChannels, setConnectedChannels] = useState<string[]>([]);
-  const [alerts, setAlerts] = useState<string[]>([]);
-  const [loggingOut, setLoggingOut] = useState(false);
+type Analytics = {
+  totalQueries?: number;
+  matched?: number;
+  unmatched?: number;
+  perPlatform?: Record<string, number>;
+  avgConfidence?: number;
+  averageConfidence?: number;
+  avgConfidenceScore?: number;
+  daily?: { date?: string; count?: number; queries?: number }[];
+  trend?: number[];
+  [key: string]: any;
+};
 
-  const handleLogout = async () => {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    try {
-      await api.logout();
-    } finally {
-      if (typeof window !== "undefined") {
-        window.location.href = "/login";
-      }
+export default function DashboardOverviewPage() {
+  const { eventId, ready, events, user } = useActiveEvent();
+  const router = useRouter();
+
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [threshold, setThreshold] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!eventId) {
+      setLoading(false);
+      return;
     }
-  };
+    setLoading(true);
+    setError(null);
+    const [analyticsRes, convRes, settingsRes] = await Promise.allSettled([
+      api.getAnalytics(eventId),
+      api.getConversations(eventId, undefined, 1, 50),
+      api.getSettings(),
+    ]);
 
-  // Load user & events from API or localStorage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const user = getStoredUser();
-      if (user) {
-        if (user.org) setOrgName(user.org);
-        if (user.username) setUserInitial(user.username.charAt(0).toUpperCase());
-      }
-
-      const storedOrg = localStorage.getItem("onboarding_orgName");
-      if (storedOrg) setOrgName(storedOrg);
-
-      // Try fetching events
-      api.getEvents().then((events) => {
-        if (Array.isArray(events) && events.length > 0) {
-          setActiveEventId(events[0]._id);
-          setStoredActiveEventId(events[0]._id);
-          if (events[0].name) setOrgName(events[0].name);
-        }
-      }).catch(() => {});
+    if (analyticsRes.status === "fulfilled") {
+      setAnalytics(analyticsRes.value || {});
+    } else {
+      setAnalytics(null);
     }
-  }, []);
 
-  // Load real connected channels from the integrations API once we know an event.
+    if (convRes.status === "fulfilled") {
+      const list = Array.isArray((convRes.value as any)?.data)
+        ? (convRes.value as any).data
+        : Array.isArray(convRes.value)
+          ? (convRes.value as any)
+          : [];
+      setConversations(list);
+    } else {
+      setConversations([]);
+    }
+
+    if (settingsRes.status === "fulfilled" && settingsRes.value?.similarityThreshold !== undefined) {
+      setThreshold(Number(settingsRes.value.similarityThreshold));
+    }
+
+    if (analyticsRes.status === "rejected" && convRes.status === "rejected") {
+      setError(
+        (analyticsRes.reason as any)?.message || "Could not load workspace metrics."
+      );
+    }
+    setLoading(false);
+  }, [eventId]);
+
   useEffect(() => {
-    if (!activeEventId) return;
-    api
-      .getIntegrationStatus(activeEventId)
-      .then((status) => {
-        // The response is keyed by platform: { discord: {...}, slack: {...}, ... }
-        const active = Object.entries(status || {})
-          .filter(([, s]) => s?.connected)
-          .map(([platform]) => {
-            if (platform === "discord") return "Discord";
-            if (platform === "slack") return "Slack";
-            if (platform === "telegram") return "Telegram";
-            return platform;
-          });
-        setConnectedChannels(active);
-      })
-      .catch(() => {});
-  }, [activeEventId]);
+    if (!ready) return;
+    load();
+  }, [ready, load]);
 
-  const navItems = [
-    { name: "Overview", icon: Home },
-    { name: "Inbox", icon: MessageSquare },
-    { name: "AI Agent", icon: Bot },
-    { name: "Knowledge", icon: Database },
-    { name: "Analytics", icon: BarChart3 },
-    { name: "Moderation", icon: Shield },
-    { name: "Settings", icon: Settings },
+  if (!ready) {
+    return (
+      <DashboardPage>
+        <LoadingState label="Preparing workspace…" />
+      </DashboardPage>
+    );
+  }
+
+  if (!eventId) {
+    return (
+      <DashboardPage>
+        <PageHeader
+          eyebrow="Overview"
+          title="Command center"
+          description="Select or create an event workspace to see live support metrics."
+        />
+        <NoEventState />
+      </DashboardPage>
+    );
+  }
+
+  if (loading && !analytics) {
+    return (
+      <DashboardPage>
+        <PageHeader eyebrow="Overview" title="Command center" />
+        <LoadingState label="Loading workspace metrics…" />
+      </DashboardPage>
+    );
+  }
+
+  if (error && !analytics) {
+    return (
+      <DashboardPage>
+        <PageHeader eyebrow="Overview" title="Command center" />
+        <ErrorState message={error} onRetry={load} />
+      </DashboardPage>
+    );
+  }
+
+  const total = Number(analytics?.totalQueries ?? (Number(analytics?.matched || 0) + Number(analytics?.unmatched || 0))) || 0;
+  const matched = Number(analytics?.matched ?? 0);
+  const unmatched = Number(analytics?.unmatched ?? 0);
+  const resolvedRate = total > 0 ? (matched / total) * 100 : 0;
+  const pendingConvs = conversations.filter((c) => getConversationStatus(c) === "pending");
+  const unanswered = conversations.length > 0 ? pendingConvs.length : unmatched;
+  const rawConfidence =
+    analytics?.avgConfidence ?? analytics?.averageConfidence ?? analytics?.avgConfidenceScore;
+  const confidencePct =
+    typeof rawConfidence === "number" && Number.isFinite(rawConfidence)
+      ? rawConfidence <= 1
+        ? rawConfidence * 100
+        : rawConfidence
+      : null;
+
+  const sparkValues: number[] = Array.isArray(analytics?.trend)
+    ? (analytics!.trend as number[])
+    : Array.isArray(analytics?.daily)
+      ? analytics!.daily.map((d) => Number(d.count ?? d.queries ?? 0))
+      : [];
+
+  const kpis = [
+    {
+      label: "Total Queries",
+      value: total,
+      display: <CountUp value={total} className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white" />,
+      icon: MessageSquare,
+      iconColor: "text-indigo-300",
+      sub: "Across every connected channel",
+      badge: <StatusBadge tone="brand" mono>live</StatusBadge>,
+      footer: (
+        <div className="flex items-end justify-between gap-3">
+          <span className="font-mono text-[10px] text-zinc-600">
+            {analytics?.matched != null || analytics?.unmatched != null
+              ? `${matched.toLocaleString()} matched · ${unmatched.toLocaleString()} escalated`
+              : "Awaiting first conversation"}
+          </span>
+          <MiniSparkline values={sparkValues} color="#818CF8" />
+        </div>
+      ),
+    },
+    {
+      label: "Auto-Resolution Rate",
+      value: resolvedRate,
+      display: (
+        <div className="flex items-baseline gap-1">
+          {total > 0 ? (
+            <CountUp
+              value={resolvedRate}
+              decimals={1}
+              suffix="%"
+              className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white"
+            />
+          ) : (
+            <span className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white">—</span>
+          )}
+        </div>
+      ),
+      icon: CheckCircle2,
+      iconColor: "text-emerald-400",
+      sub: "Answered without human intervention",
+      badge: (
+        <StatusBadge tone="success" mono>
+          ≥ {threshold != null ? threshold.toFixed(2) : "0.85"}
+        </StatusBadge>
+      ),
+      footer: (
+        <div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.min(100, resolvedRate)}%` }}
+              transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400"
+            />
+          </div>
+          <div className="mt-2 flex justify-between font-mono text-[10px] text-zinc-600">
+            <span>{matched.toLocaleString()} auto-resolved</span>
+            <span>{unmatched.toLocaleString()} escalated</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      label: "Unanswered Queue",
+      value: unanswered,
+      display: <CountUp value={unanswered} className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white" />,
+      icon: Inbox,
+      iconColor: "text-amber-400",
+      sub: "Waiting for a human reply",
+      badge: (
+        <StatusBadge tone={unanswered > 0 ? "warning" : "neutral"} dot pulse={unanswered > 0}>
+          {unanswered > 0 ? "needs review" : "all clear"}
+        </StatusBadge>
+      ),
+      footer: (
+        <Link
+          href="/dashboard/inbox"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+        >
+          Open Live Inbox
+          <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+        </Link>
+      ),
+    },
+    {
+      label: "Avg Semantic Confidence",
+      value: confidencePct ?? 0,
+      display: confidencePct != null ? (
+        <CountUp
+          value={confidencePct}
+          decimals={1}
+          suffix="%"
+          className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white"
+        />
+      ) : (
+        <span className="text-[2.1rem] font-semibold leading-none tracking-[-0.035em] text-white">—</span>
+      ),
+      icon: Gauge,
+      iconColor: "text-violet-300",
+      sub: "Mean similarity of top matches",
+      badge:
+        confidencePct != null ? (
+          <StatusBadge
+            tone={threshold != null && confidencePct >= threshold * 100 ? "success" : "warning"}
+            dot
+          >
+            {threshold != null && confidencePct >= threshold * 100 ? "healthy" : "below target"}
+          </StatusBadge>
+        ) : (
+          <StatusBadge tone="neutral">not reported</StatusBadge>
+        ),
+      footer: (
+        <span className="font-mono text-[10px] text-zinc-600">
+          {threshold != null ? `Auto-answer cutoff at ${threshold.toFixed(2)}` : "Uses workspace default cutoff"}
+        </span>
+      ),
+    },
   ];
 
-  const easeCurve = [0.16, 1, 0.3, 1] as [number, number, number, number];
+  const recent = conversations.slice(0, 6);
+  const activeEventName =
+    events.find((e) => e._id === eventId)?.name ||
+    events.find((e) => e._id === eventId)?.title ||
+    "Active workspace";
 
   return (
-    <div className="h-screen w-screen bg-[#07080c] text-white flex flex-col overflow-hidden relative selection:bg-indigo-500/30">
-      
-      {/* Aurora subtle radial background glows */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute -top-[10%] left-[25%] w-[650px] h-[650px] bg-indigo-600/10 rounded-full blur-[140px] mix-blend-screen" />
-        <div className="absolute top-[40%] right-[10%] w-[550px] h-[550px] bg-blue-600/5 rounded-full blur-[160px] mix-blend-screen" />
-        <div className="absolute -bottom-[10%] left-[10%] w-[500px] h-[500px] bg-purple-600/5 rounded-full blur-[140px] mix-blend-screen" />
+    <DashboardPage>
+      <PageHeader
+        eyebrow={`Overview · ${activeEventName}`}
+        title={user?.username ? `Welcome back, ${user.username}` : "Command center"}
+        description="A live pulse of your support agent across every connected channel."
+        actions={
+          <>
+            <Link
+              href="/dashboard/ai-console"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.07]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-300" strokeWidth={1.5} />
+              Test AI Console
+            </Link>
+            <Link
+              href="/dashboard/inbox"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_8px_24px_-8px_rgba(99,102,241,0.7)] transition-all hover:from-indigo-400 hover:to-indigo-500"
+            >
+              Open Live Inbox
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Link>
+          </>
+        }
+      />
+
+      {/* KPI grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <SpotlightCard key={kpi.label} className="p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                    {kpi.label}
+                  </div>
+                  <div className="mt-2.5">{kpi.display}</div>
+                </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03]">
+                  <Icon className={cn("h-4 w-4", kpi.iconColor)} strokeWidth={1.5} />
+                </span>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                {kpi.badge}
+                <span className="truncate text-[11px] text-zinc-500">{kpi.sub}</span>
+              </div>
+              <div className="mt-4 border-t border-white/[0.06] pt-3.5">{kpi.footer}</div>
+            </SpotlightCard>
+          );
+        })}
       </div>
 
-      {/* 1. FLOATING TOP BAR */}
-      <header className="relative z-20 flex-shrink-0 mx-4 mt-3 glass rounded-xl border border-white/[0.08] py-2.5 px-5 flex items-center justify-between shadow-2xl shadow-black/80">
-        
-        {/* Left segment (Logo / Workspace breadcrumbs) */}
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-1 ring-white/20">
-            <Sparkles className="w-4 h-4 text-white" />
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-400 tracking-wide">Agent-FAQ</span>
-            <span className="text-slate-600">/</span>
-            <span className="font-medium text-slate-200 tracking-wide">{orgName}</span>
-          </div>
-        </div>
-
-        {/* Center segment (System status) */}
-        <div className="hidden md:flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full text-[11px] text-emerald-400 font-mono tracking-tight shadow-sm">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span className="font-semibold">SYSTEM OPERATIONAL</span>
-          <span className="text-emerald-700">•</span>
-          <span className="text-emerald-300/80">{activeEventId ? "Event Connected" : "Ready"}</span>
-        </div>
-
-        {/* Right segment (Ingestion streams and user state) */}
-        <div className="flex items-center gap-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono bg-white/[0.03] border border-white/[0.06] px-2.5 py-1 rounded-lg">
-            <Radio className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
-            <span>{connectedChannels.length > 0 ? connectedChannels.join(", ") : "0 Channels"}</span>
-          </div>
-          <div className="h-4 w-px bg-white/10" />
-          <button
-            onClick={handleLogout}
-            disabled={loggingOut}
-            title="Sign out"
-            className="w-7 h-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-slate-400 hover:text-red-300 border border-white/[0.06] hover:bg-red-500/20 hover:border-red-500/30 transition-all cursor-pointer"
+      {/* Charts */}
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.15fr_1fr]">
+        <SpotlightCard className="p-5 sm:p-6" interactive={false}>
+          <SectionLabel
+            right={
+              <span className="font-mono text-[10px] text-zinc-600">
+                {total.toLocaleString()} queries
+              </span>
+            }
           >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-xs text-white border border-white/20 shadow-md">
-            {userInitial}
-          </div>
-        </div>
-      </header>
+            Platform distribution
+          </SectionLabel>
+          <PlatformBarChart perPlatform={analytics?.perPlatform} />
+        </SpotlightCard>
 
-      {/* BOTTOM LAYOUT GRID (3 Panels) */}
-      <div className="flex-1 flex overflow-hidden relative z-10 px-4 pb-4 gap-4 mt-4">
-        
-        {/* PANEL 1: COLLAPSIBLE LEFT NAVIGATION SIDEBAR (Hover Expands) */}
-        <motion.nav
-          onMouseEnter={() => setIsSidebarHovered(true)}
-          onMouseLeave={() => setIsSidebarHovered(false)}
-          animate={{ width: isSidebarHovered ? 200 : 64 }}
-          transition={{ ease: easeCurve, duration: 0.4 }}
-          className="glass border border-white/5 rounded-2xl flex flex-col justify-between py-4 overflow-hidden shadow-lg select-none"
-        >
-          {/* Main items list */}
-          <div className="space-y-1.5 px-2">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.name;
-              return (
-                <button
-                  key={item.name}
-                  onClick={() => setActiveTab(item.name)}
-                  className={`w-full py-3 px-3.5 rounded-xl text-left flex items-center gap-3.5 transition-all relative cursor-pointer ${
-                    isActive 
-                      ? "bg-white/5 border-l-2 border-purple-500 text-white font-semibold" 
-                      : "text-gray-400 hover:text-white hover:bg-white/2"
-                  }`}
-                >
-                  <Icon className="w-5 h-5 flex-shrink-0" />
-                  
-                  {isSidebarHovered && (
-                    <motion.span 
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      className="text-xs tracking-wide font-medium"
-                    >
-                      {item.name}
-                    </motion.span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        <SpotlightCard className="p-5 sm:p-6" interactive={false}>
+          <SectionLabel>Resolution breakdown</SectionLabel>
+          <ResolutionDonut matched={matched} unmatched={unmatched} />
+        </SpotlightCard>
+      </div>
 
-          {/* Footer segment */}
-          <div className="px-2 font-mono text-[9px] text-gray-600 text-center">
-            {isSidebarHovered ? "AGENT-OS V1.0.0" : "V1"}
-          </div>
-        </motion.nav>
-
-        {/* PANEL 2: CENTER WORKSPACE (Dynamic content) */}
-        <div className="flex-1 glass border border-white/5 rounded-2xl overflow-hidden shadow-lg bg-[#0c0c0e]/40 relative">
-          <AppErrorBoundary>
-            <DashboardViews activeTab={activeTab} connectedChannels={connectedChannels} eventId={activeEventId} />
-          </AppErrorBoundary>
-        </div>
-
-        {/* PANEL 3: RIGHT CONTEXT PANEL (System context) */}
-        <aside className="w-80 glass border border-white/5 rounded-2xl p-5 flex flex-col justify-between shadow-lg overflow-y-auto select-none">
-          
-          {/* Top section: Event context */}
-          <div className="space-y-6">
-            
-            {/* API Connectivity Status */}
-            <div className="space-y-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">API Connectivity</span>
-              <div className="bg-black/50 border border-white/5 rounded-xl p-4 flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-white">Backend Status</h4>
-                  <p className="text-[10px] text-gray-400 mt-0.5">Live connection to the API server</p>
-                </div>
-                <div className={`flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
-                  activeEventId ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${activeEventId ? "bg-emerald-500" : "bg-amber-500"}`} />
-                  {activeEventId ? "ONLINE" : "NO EVENT"}
-                </div>
-              </div>
+      {/* Recent conversations + quick actions */}
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <SpotlightCard className="overflow-hidden" interactive={false}>
+          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+            <div>
+              <div className="text-sm font-semibold tracking-[-0.02em] text-white">Recent conversations</div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">Latest threads across every channel</div>
             </div>
+            <Link
+              href="/dashboard/inbox"
+              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+            >
+              View all
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Link>
+          </div>
 
-            {/* Connected Channels */}
-            <div className="space-y-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Connected Channels</span>
-              <div className="space-y-2">
-                {["Discord", "Telegram", "Slack"].map((channel) => {
-                  const isActive = connectedChannels.includes(channel);
-                  return (
-                    <div key={channel} className="flex items-center justify-between text-xs px-2.5 py-2 rounded-lg bg-white/2 border border-white/2">
-                      <span className="text-gray-300 font-medium">{channel}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-gray-600"}`} />
-                        <span className="text-[9px] font-mono text-gray-500">
-                          {connectedChannels.length === 0 ? "LOADING" : (isActive ? "ACTIVE" : "OFF")}
+          {recent.length === 0 ? (
+            <div className="px-5 py-12 text-center">
+              <Inbox className="mx-auto h-6 w-6 text-zinc-600" strokeWidth={1.5} />
+              <p className="mt-2 text-xs text-zinc-500">
+                No conversations yet. Messages from connected channels will show up here in real time.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.05]">
+              {recent.map((conv) => {
+                const channelKey = getChannelKey(conv);
+                const chMeta = CHANNEL_META[normalizeChannel(channelKey)];
+                const status = getConversationStatus(conv);
+                const confidence = getConfidence(conv);
+                const when = conv.lastMessageAt || conv.updatedAt || conv.createdAt;
+                return (
+                  <button
+                    key={conv._id}
+                    type="button"
+                    data-cursor="inspect"
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem("agent_faq_focus_conversation", String(conv._id));
+                      } catch {
+                        /* ignore */
+                      }
+                      router.push("/dashboard/inbox");
+                    }}
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-white/[0.025]"
+                  >
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+                        chMeta.bg,
+                        chMeta.border,
+                        chMeta.color
+                      )}
+                    >
+                      {getUserLabel(conv).charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-xs font-medium text-zinc-100">
+                          {getUserLabel(conv)}
+                        </span>
+                        <span className={cn("shrink-0 font-mono text-[10px]", chMeta.color)}>
+                          {chMeta.label}
                         </span>
                       </div>
+                      <div className="mt-0.5 truncate text-[11px] text-zinc-500">
+                        {conv.lastMessage?.text || conv.subject || conv.text || "Conversation"}
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Recent Alerts (only when real alerts exist) */}
-            {alerts.length > 0 && (
-              <div className="space-y-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Recent Alerts</span>
-                <div className="space-y-2">
-                  {alerts.map((alert, i) => (
-                    <div key={i} className="p-3 bg-red-950/5 border border-red-500/10 rounded-xl flex items-start gap-2.5">
-                      <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-                      <span className="text-[10px] text-gray-300 font-medium leading-relaxed font-mono">
-                        {alert}
+                    {confidence != null && (
+                      <span className="hidden shrink-0 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline-block tnum">
+                        {confidence.toFixed(2)}
                       </span>
-                    </div>
-                  ))}
+                    )}
+                    <StatusBadge
+                      tone={status === "answered" ? "success" : status === "flagged" ? "danger" : "warning"}
+                      dot
+                      className="hidden shrink-0 md:inline-flex"
+                    >
+                      {getStatusLabel(status)}
+                    </StatusBadge>
+                    <span className="hidden w-14 shrink-0 text-right font-mono text-[10px] text-zinc-600 lg:block">
+                      {relativeTime(when)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </SpotlightCard>
+
+        <div className="space-y-4">
+          <SpotlightCard className="p-5 sm:p-6" interactive={false}>
+            <SectionLabel>Quick actions</SectionLabel>
+            <div className="space-y-1.5">
+              {[
+                { href: "/dashboard/inbox", icon: Inbox, title: "Open Live Inbox", desc: "Reply to escalated conversations", accent: "text-emerald-400" },
+                { href: "/dashboard/ai-console", icon: Sparkles, title: "AI Console", desc: "Run a question through the RAG pipeline", accent: "text-indigo-300" },
+                { href: "/dashboard/knowledge", icon: Database, title: "Knowledge Base", desc: "Add or refine FAQs", accent: "text-sky-300" },
+                { href: "/dashboard/suggestions", icon: Zap, title: "AI Suggestions", desc: "Approve clustered unknowns", accent: "text-amber-300" },
+                { href: "/dashboard/settings", icon: SettingsIcon, title: "Settings", desc: "Tune threshold & sessions", accent: "text-violet-300" },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="group flex items-center gap-3 rounded-xl border border-transparent px-2.5 py-2 transition-colors hover:border-white/[0.07] hover:bg-white/[0.03]"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.025]">
+                      <Icon className={cn("h-4 w-4", item.accent)} strokeWidth={1.5} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-medium text-zinc-100">{item.title}</span>
+                      <span className="block truncate text-[11px] text-zinc-500">{item.desc}</span>
+                    </span>
+                    <ArrowUpRight
+                      className="h-3.5 w-3.5 shrink-0 text-zinc-600 transition-colors group-hover:text-zinc-300"
+                      strokeWidth={1.5}
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+          </SpotlightCard>
+
+          <SpotlightCard className="p-5" interactive={false}>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  Auto-answer threshold
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-mono text-2xl font-semibold tracking-tight text-white tnum">
+                    {threshold != null ? threshold.toFixed(2) : "—"}
+                  </span>
+                  <span className="text-[11px] text-zinc-500">similarity cutoff</span>
                 </div>
               </div>
-            )}
-
-            {connectedChannels.length === 0 && alerts.length === 0 && (
-              <p className="text-[10px] text-gray-500 font-mono leading-relaxed">
-                No active integrations or alerts. Connect a channel from the Integrations page to get started.
-              </p>
-            )}
-          </div>
-
-          {/* Bottom section: Session summary */}
-          <div className="pt-4 border-t border-white/5 space-y-2 text-[10px] text-gray-500 font-mono">
-            <div className="flex justify-between">
-              <span>Active Event</span>
-              <span className="text-white">{activeEventId ? orgName : "—"}</span>
+              <Link
+                href="/dashboard/settings"
+                className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/20 hover:text-white"
+              >
+                Tune
+              </Link>
             </div>
-            <div className="flex justify-between">
-              <span>User</span>
-              <span className="text-white">{userInitial}</span>
+            <div className="relative mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-indigo-500 to-indigo-400"
+                style={{ width: `${(threshold ?? 0.85) * 100}%` }}
+              />
+              <span
+                className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-full bg-white"
+                style={{ left: `${(threshold ?? 0.85) * 100}%` }}
+              />
             </div>
-          </div>
-        </aside>
-
+            <div className="mt-2 flex justify-between font-mono text-[10px] text-zinc-600">
+              <span>0.1 permissive</span>
+              <span>1.0 strict</span>
+            </div>
+          </SpotlightCard>
+        </div>
       </div>
-    </div>
+    </DashboardPage>
   );
 }
