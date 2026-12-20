@@ -15,8 +15,6 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-      - key: MISTRAL_API_KEY
-        sync: false
       # --- Recommended ---
       - key: CORS_ORIGINS
         sync: false
@@ -24,28 +22,36 @@ services:
         sync: false
       - key: QDRANT_URL
         sync: false
+      - key: QDRANT_API_KEY
+        sync: false
       - key: REDIS_URL
         sync: false
       - key: SENTRY_DSN
         sync: false
       # --- Optional AI providers ---
+      # Users normally add their own Mistral key in the dashboard; this is a
+      # shared fallback only. GEMINI_API_KEY is only used for starter FAQs.
+      - key: MISTRAL_API_KEY
+        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
       # --- Channel integrations ---
-      - key: DISCORD_TOKEN
-        sync: false
+      # Discord one-click connect (live): add the Render callback URL in the
+      # Discord Developer Portal and enable Message Content Intent.
       - key: DISCORD_CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_SECRET
         sync: false
+      # Telegram needs no server credentials (users paste their own bot token).
+      # Legacy single-bot fallback tokens — not needed for per-user connects.
+      - key: DISCORD_TOKEN
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-      - key: SLACK_CLIENT_ID
-        sync: false
-      - key: SLACK_CLIENT_SECRET
-        sync: false
+      # Slack is coming soon — add SLACK_CLIENT_ID / SLACK_CLIENT_SECRET /
+      # SLACK_SIGNING_SECRET only when Slack ships in the UI.
       # --- Email (team invites) ---
       - key: SMTP_HOST
         sync: false

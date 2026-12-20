@@ -23,7 +23,7 @@ export default function IntegrationScreen({ selectedChannels, orgName, onComplet
   const [integrations] = useState<IntegrationState[]>([
     { id: "Discord", name: "Discord Bot", iconColor: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20", available: true },
     { id: "Telegram", name: "Telegram Bot", iconColor: "text-blue-400 bg-blue-500/10 border-blue-500/20", available: true },
-    { id: "Slack", name: "Slack App", iconColor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", available: true }
+    { id: "Slack", name: "Slack App", iconColor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", available: false }
   ]);
 
   return (
@@ -44,8 +44,8 @@ export default function IntegrationScreen({ selectedChannels, orgName, onComplet
           </div>
           <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight">Connect Support Channels</h2>
           <p className="text-sm text-gray-400 max-w-md mx-auto">
-            Authorized for <strong className="text-white">{orgName || "your workspace"}</strong>. You can connect official
-            bots for each platform after setup from the dashboard&apos;s Integrations page.
+            Ready for <strong className="text-white">{orgName || "your workspace"}</strong>. Create your account once,
+            then connect official bots for each platform from the dashboard&apos;s Integrations page.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export default function IntegrationScreen({ selectedChannels, orgName, onComplet
                       className="text-[11px] w-full px-4 py-2 font-semibold rounded-lg shadow-sm border transition-all cursor-pointer bg-white/5 border-white/10 hover:bg-white/10 text-white flex items-center justify-center gap-1.5"
                     >
                       <ExternalLink className="w-3 h-3" />
-                      Set up in dashboard
+                      Create account &amp; connect
                     </button>
                   </div>
                 </div>
@@ -97,15 +97,18 @@ export default function IntegrationScreen({ selectedChannels, orgName, onComplet
         {/* Complete button */}
         <div className="flex flex-col items-center gap-4 pt-4">
           <button
-            onClick={() => onComplete(selectedChannels)}
+            onClick={() => {
+              onComplete(selectedChannels);
+              router.push("/register/org");
+            }}
             className="flex items-center gap-2 px-8 py-3.5 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full font-semibold text-white shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 transition-all cursor-pointer group"
           >
-            Continue to Dashboard
+            Create account &amp; continue
             <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
           </button>
           
           <span className="text-[11px] text-gray-500 font-mono">
-            Channels are activated from the Integrations page after you log in
+            Your workspace is created automatically — channels connect from the Integrations page
           </span>
         </div>
 

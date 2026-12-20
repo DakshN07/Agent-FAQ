@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, AlertCircle, RefreshCw, Unplug, ArrowRight } from "lucide-react";
+import { Check, AlertCircle, RefreshCw, Unplug, ArrowRight, Loader2 } from "lucide-react";
 import { api, type IntegrationState } from "@/lib/api";
 
 /**
@@ -26,6 +26,8 @@ type Props = {
   redirectReason?: string | null;
   /** Begin connecting. The parent decides how (redirect vs. dialog). */
   onConnect: () => void;
+  /** True while the provider authorization URL is being prepared / redirecting. */
+  connecting?: boolean;
   /** Re-fetch status from the backend. */
   onRefresh: () => void;
 };
@@ -46,6 +48,7 @@ export default function ConnectButton({
   state,
   redirectReason,
   onConnect,
+  connecting = false,
   onRefresh,
 }: Props) {
   const connected = Boolean(state?.connected);
@@ -164,11 +167,20 @@ export default function ConnectButton({
     <div className="flex flex-col items-end gap-2">
       <button
         onClick={onConnect}
-        disabled={busy || !eventId}
+        disabled={busy || connecting || !eventId}
         className="flex items-center gap-2 px-4 py-2 rounded-lg bg-foreground text-background hover:bg-foreground/90 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
-        Connect
-        <ArrowRight className="w-4 h-4" />
+        {connecting ? (
+          <>
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Connecting…
+          </>
+        ) : (
+          <>
+            Connect
+            <ArrowRight className="w-4 h-4" />
+          </>
+        )}
       </button>
 
       {error && (

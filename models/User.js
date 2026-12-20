@@ -6,6 +6,7 @@ const UserSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
   role: { type: String, enum: ['user', 'admin', 'moderator', 'owner'], default: 'user' },
+  organizationName: { type: String, default: '' },
   status: { type: String, enum: ['active', 'flagged', 'banned'], default: 'active' },
   platforms: {
     discordId: { type: String, default: null },

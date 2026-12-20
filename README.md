@@ -2,7 +2,7 @@
 
 An AI assistant that answers your users' questions automatically.
 
-You give it a list of FAQs. It reads each incoming question, figures out the *meaning* (not just the keywords), and replies with the right answer — on **Discord**, **Slack**, **Telegram**, or your own website.
+You give it a list of FAQs. It reads each incoming question, figures out the *meaning* (not just the keywords), and replies with the right answer — on **Discord** and **Telegram**. **Slack** and the **web widget** are coming soon. Every reply goes back to the same app and the same channel/chat it came from, never anywhere else.
 
 ---
 
@@ -16,6 +16,7 @@ You give it a list of FAQs. It reads each incoming question, figures out the *me
 - [Step 3 — Start the backend](#step-3--start-the-backend)
 - [Step 4 — Start the frontend](#step-4--start-the-frontend)
 - [Step 5 — Get your AI key](#step-5--get-your-ai-key)
+- [Connecting channels (Discord & Telegram)](#connecting-channels-discord--telegram)
 - [Understanding the ports](#understanding-the-ports)
 - [How the AI actually answers](#how-the-ai-actually-answers)
 - [Troubleshooting](#troubleshooting)
@@ -144,16 +145,15 @@ Everything else already has a working default. The full list, with what each one
 | `JWT_SECRET` | **yes** | Signs your login sessions. Use a long random string. |
 | `PORT` | no | Which port the API listens on. Defaults to `4000`. |
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
-| `FRONTEND_URL` | no | Used to build links in invite emails. |
+| `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links and emails. |
 | `QDRANT_URL` | no | Where Qdrant is. Defaults to `http://localhost:6333`. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
 | `MISTRAL_API_KEY` | no | Shared AI key. **You usually don't need this** — see Step 5. |
 | `GEMINI_API_KEY` | no | Only used to auto-write starter FAQs. Optional. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | no | Lets users connect a Discord server with one click. See "Connecting channels". |
-| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | no | Same, for a Slack workspace. |
-| `SLACK_SIGNING_SECRET` | no | **Required** for Slack to deliver messages. Without it Slack requests are rejected. |
-| `TELEGRAM_BOT_TOKEN` | no | Fallback bot token. Not needed when users connect their own. |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See "Connecting channels". |
+| `TELEGRAM_BOT_TOKEN` | no | Legacy fallback bot token. Not needed — users paste their own @BotFather token in the dashboard. |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | no | Not needed right now — Slack is **coming soon** (backend support is kept in the repo). |
 
 The server refuses to start if `MONGO_URI` or `JWT_SECRET` is missing, and will refuse a known placeholder `JWT_SECRET` in production.
 
@@ -257,76 +257,137 @@ Leave `MISTRAL_API_KEY` in `.env` and every user shares it. Handy for demos and 
 
 ---
 
-## Connecting channels (Discord, Slack, Telegram)
+## Connecting channels (Discord & Telegram)
 
-This is the **Integrations** page in the dashboard. A user clicks **Connect**, approves
-the provider's own screen, and lands back on your site with the button showing *Connected*.
+**Live now:** Discord and Telegram. **Coming soon:** Slack and the web widget — both
+cards appear on the Integrations page with a "Coming soon" badge and cannot be
+connected yet (their backend code stays in the repo for when they ship).
+
+This is the **Integrations** page in the dashboard. A user clicks **Connect**,
+approves the provider's own screen (or pastes a Telegram bot token), and lands
+back on your site with the button showing *Connected*. The page also shows the
+step-by-step guide (with screenshots) right inside each channel card.
 
 ```
-Dashboard                Your API                  Discord / Slack          Back to your site
-   │                        │                             │                        │
-   │ POST /api/oauth/       │                             │                        │
-   │   :platform/connect    │                             │                        │
-   │───────────────────────►│                             │                        │
-   │  { authorizeUrl }      │                             │                        │
-   │◄───────────────────────│                             │                        │
-   │                                                                │                        │
-   │  browser goes straight to the provider ─────────────────────► │                        │
-   │                                                  user picks server/workspace        │
-   │                                                  and approves permissions          │
-   │                                                                │                        │
-   │  ◄──────────────────────────────────────────────────────────────┤                        │
-   │      GET /api/oauth/:platform/callback?code=…&state=…           │                        │
-   │                        │  verify state, swap code for a token,   │                        │
-   │                        │  store it encrypted, start the bot     │                        │
-   │  ◄─────────────────────────────────────────────────────────     │                        │
-   │      302 → /dashboard/integrations?connected=discord           │                        │
+Dashboard                Your API                  Discord                  Back to your site
+   │                        │                         │                         │
+   │ POST /api/oauth/       │                         │                         │
+   │   discord/connect      │                         │                         │
+   │───────────────────────►│                         │                         │
+   │  { authorizeUrl }      │                         │                         │
+   │◄───────────────────────│                         │                         │
+   │                                                                          │
+   │  browser goes straight to Discord ─────────────────────────────────────► │
+   │                                            user picks server             │
+   │                                            and approves permissions      │
+   │                                                                          │
+   │  ◄───────────────────────────────────────────────────────────────────────┤
+   │      GET /api/oauth/discord/callback?code=…&state=…                      │
+   │                        │  verify state, swap code for a token,           │
+   │                        │  store it encrypted, start the bot              │
+   │  ◄──────────────────────────────────────────────────────────────────────┤
+   │      302 → /dashboard/integrations?connected=discord                     │
 ```
 
 Only **one** redirect, straight to the provider. Nothing is copied around by hand.
+
+### Replies stay in the app they came from
+
+When a message arrives from Discord or Telegram, the reply is sent through
+**that same platform's adapter only**, back to the **same channel/chat** the
+message came from:
+
+- **Telegram** message in chat `X` → reply goes to Telegram chat `X`. Never to Discord.
+- **Discord** message in channel `Y` → reply goes to Discord channel `Y`. Never to Telegram.
+- Human replies from the Live Inbox and "Answer from Organizer" notifications use
+  the same source-platform adapter and destination.
+- If the originating platform is disconnected, the reply is not sent to any other
+  platform as a fallback.
+
+This behaviour is covered by `tests/replyRouting.test.js`.
 
 ### What each platform asks for
 
 | Platform | Scopes requested | Why |
 |----------|------------------|-----|
-| Discord | View channel, Send messages, Read history | The minimum to read a question and reply to it. **Not** Administrator. |
-| Slack | `chat:write`, `chat:write.public`, `channels:history`, `channels:read` | Needed to read messages and post replies. |
+| Discord | View Channels, Send Messages, Read Message History | The minimum to read a question and reply to it. **Not** Administrator. |
 | Telegram | *(none — you paste a token)* | Telegram has no bot OAuth at all. |
+| Slack | *(coming soon)* | Adapter exists but the card is hidden behind "Coming soon". |
+| Web widget | *(coming soon)* | Script-tag embed; hidden behind "Coming soon". |
 
-### Telegram works differently, and it has to
+### User steps shown on the Integrations page
 
-Telegram simply does not offer an OAuth screen for bots. The flow is:
+**Discord**
 
-1. The user messages **@BotFather** and creates a bot.
-2. They paste the token into a dialog.
-3. We verify the token against Telegram *before* saving it.
+1. Click **Connect Discord** → you're taken to Discord's authorization page.
+2. Sign in and **pick the server** where the bot should answer (you need
+   *Manage Server* permission on that server).
+3. Click **Authorize** to grant View Channels, Send Messages and Read Message History.
+4. You return as **Connected**. Send a question in any channel (or use the
+   channel picker to restrict it) — the reply is posted in that same channel only.
 
-Step 3 matters — without it a typo gets saved and produces a bot that looks connected
-but never replies.
+**Telegram**
 
-### Setting up Discord
+1. Open Telegram, chat with **@BotFather**, send `/newbot` and follow the prompts.
+2. Copy the HTTP API token BotFather gives you (keep it private).
+3. Click **Connect** on the Telegram card, paste the token and verify. We check
+   it live against Telegram before saving it.
+4. Open your new bot (or add it to a group) and send a question. The reply comes
+   back in that same Telegram chat only.
+
+### Setup screenshots
+
+The Integrations page loads these screenshots from `frontend/public/setup/` and
+hides any that are missing (the text steps remain readable on their own).
+
+| File | What it should show |
+|------|---------------------|
+| `discord-select-server.png` | Discord authorization page with the "Choose a server" picker |
+| `discord-authorize.png` | Discord permissions screen with scopes and the Authorize button |
+| `telegram-botfather.png` | Telegram chat with @BotFather after sending `/newbot` |
+| `telegram-token.png` | @BotFather's reply containing the HTTP API token (redact the real token) |
+| `telegram-chat.png` | Telegram chat with the connected bot answering a question |
+
+### Operator setup: Discord (one-time)
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application**.
-2. **OAuth2** → **URL Redirect** → paste `https://your-api.com/api/oauth/discord/callback`.
-3. Copy the **Client ID** and **Client Secret** into `.env` as `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`.
+2. **OAuth2** → **Redirects** → add `https://your-api.com/api/oauth/discord/callback`
+   (locally: `http://localhost:4000/api/oauth/discord/callback`).
+3. **Bot** → enable **Message Content Intent** (the adapter requests `MessageContent`).
+4. Copy the **Client ID** and **Client Secret** into the backend environment as
+   `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`, then restart the API.
+5. Done — users now get the one-click Connect button. If those env vars are missing,
+   the card shows "Setup required" with the exact redirect URL to copy.
+   The app requests `bot applications.commands` with minimal permissions
+   `68608` (View Channels, Send Messages, Read Message History) — not Administrator.
+   `DISCORD_TOKEN` is only a legacy single-bot fallback and isn't needed.
 
-### Setting up Slack
+### Operator setup: Telegram
 
-1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **New App From Scratch** → pick a workspace.
-2. **OAuth & Permissions** → **Bot Token Scopes** → add the four scopes above.
-3. **Event Subscriptions** → enable, and subscribe to `message.channels` and `message.groups`.
-4. Copy the **Client ID** and **Client Secret** into `.env` as `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`.
-5. Copy the **Signing Secret** into `.env` as `SLACK_SIGNING_SECRET`. **Slack won't deliver
-   messages without this** — the backend rejects unsigned requests rather than trusting them.
+Telegram needs **no server credentials**. Every user creates their own bot via
+**@BotFather** and pastes the token into the dashboard dialog; the backend
+verifies it with `getMe`, encrypts it, and starts long-polling immediately.
+`TELEGRAM_BOT_TOKEN` is only a legacy fallback and isn't needed.
+
+### Channel allow-lists (optional)
+
+After a channel is connected, you can restrict where the bot answers:
+
+- **Discord:** use **All channels / Channels (n)** on the card to pick channels.
+- **Telegram:** save chat IDs through `PUT /api/events/:eventId/integrations/telegram/channels`
+  (e.g. `-1001234567890`).
+
+An empty list means **all channels/chats** the bot can see. Changes restart the
+adapter immediately.
 
 ### Importing FAQs you already wrote
 
-Once a channel is connected, **Import FAQs** pulls in questions you've already answered
-there. A *pinned message with a reply* becomes one FAQ: the pin is the question, the first
-reply is the answer. That matches how people already use pins, so it's predictable.
+Once **Discord** is connected, **Import FAQs** pulls in questions you've already
+answered there. A *pinned message with a reply* becomes one FAQ: the pin is the
+question, the first reply is the answer.
 
 **Telegram can't do this.** The Telegram Bot API gives bots no access to chat history —
-there is nothing to read. The app says so rather than offering a button that can't work.
+there is nothing to read. Slack import is coming later with Slack itself.
 
 ---
 
@@ -450,9 +511,52 @@ FRONTEND_URL=https://your-frontend.vercel.app
 QDRANT_URL=<your Qdrant URL>
 QDRANT_API_KEY=<your Qdrant key>
 REDIS_URL=<your Redis URL>
+
+# Discord one-click connect (required for the Discord card to work)
+DISCORD_CLIENT_ID=<Discord Developer Portal → OAuth2 → Client ID>
+DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
+
+# Optional
+MISTRAL_API_KEY=<shared fallback key; users can bring their own instead>
+GEMINI_API_KEY=<only for starter FAQs>
+SENTRY_DSN=<error tracking>
+# Email invites (optional)
+SMTP_HOST= SMTP_PORT= SMTP_USER= SMTP_PASS= SMTP_FROM=
 ```
 
-> Set `CORS_ORIGINS` to your **frontend** URL. This is the most common production misconfiguration, and it presents as "every API call fails in the browser but works in curl".
+The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com`
+(Vercel → Project Settings → Environment Variables; redeploy after changing it,
+since `NEXT_PUBLIC_*` values are baked in at build time).
+
+> Set `CORS_ORIGINS` to your **frontend** URL (no trailing slash). This is the most
+> common production misconfiguration, and it presents as "every API call fails in
+> the browser but works in curl".
+
+### Deployed channel checklist
+
+1. Deploy the backend to Render (or wherever) and note its public URL, e.g.
+   `https://agent-faq-api.onrender.com`.
+2. Deploy the frontend to Vercel with `NEXT_PUBLIC_API_URL` pointing at that backend URL.
+3. Backend env: set `CORS_ORIGINS` and `FRONTEND_URL` to your Vercel URL, plus
+   `MONGO_URI`, `JWT_SECRET`, `QDRANT_URL`, `QDRANT_API_KEY`, and `REDIS_URL`.
+4. **Discord (one-time operator step):**
+   - Discord Developer Portal → your app → **OAuth2 → Redirects** → add
+     `https://<your-backend>/api/oauth/discord/callback`.
+   - **Bot → Message Content Intent** → enable.
+   - Render env → add `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` → save/redeploy.
+   - Open your deployed app → **Integrations**. The Discord card should show the
+     normal **Connect** button (if the credentials are missing it shows
+     "Setup required" with the exact callback URL to copy).
+5. **Telegram:** no server env needed. Users click Connect and paste their
+   @BotFather token in the dialog.
+6. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, and the web
+   widget need **nothing** right now — both are marked "Coming soon" in the UI.
+
+> **MongoDB Atlas:** allow Render's outbound IPs (or `0.0.0.0/0` for testing) in
+> Atlas → Network Access, and use a dedicated database name in `MONGO_URI`.
+> **Qdrant Cloud:** copy both the cluster URL and API key.
+> **Render port:** Render supplies `PORT` automatically; if you use the included
+> [`render.yaml`](./render.yaml), it sets `PORT=10000` and `healthCheckPath: /health`.
 
 ### Everything with Docker
 
@@ -468,7 +572,7 @@ The website is then on **http://localhost**.
 
 ```
 Agent-FAQ/
-├── adapters/          Channel bots (Discord, Slack, Telegram)
+├── adapters/          Channel bots (Discord + Telegram live; Slack kept for "coming soon")
 ├── config/            Environment validation, Swagger
 ├── frontend/          Next.js dashboard
 ├── libs/              Shared clients (DB, Redis, sessions)
@@ -536,12 +640,16 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 | POST | `/api/oauth/telegram/verify` | Check a token before saving it |
 | DELETE | `/api/oauth/:platform/disconnect` | Disconnect and delete stored credentials |
 | GET | `/api/events/:id/integrations` | Connection state per platform (no tokens) |
+| GET | `/api/events/:id/integrations/:platform/channels` | List channels/chat allow-list (Discord) |
+| PUT | `/api/events/:id/integrations/:platform/channels` | Save channel allow-list (`{ channelIds }`) |
 | POST | `/api/events/:id/integrations/:platform/reconnect` | Retry a connection that failed |
 | GET | `/api/events/:id/integrations/:platform/import-sources` | Channels available to import from |
 | POST | `/api/events/:id/integrations/:platform/import-faqs` | Import pinned Q&A as FAQs |
 
-`:platform` is `discord`, `slack`, or `telegram`. Import endpoints only work for Discord
-and Slack.
+`:platform` is `discord` and `telegram` in the UI today; `slack` routes remain in the
+backend for the upcoming Slack launch. Import endpoints only work for Discord today.
+Web widget routes (`/api/widget/...`) also remain in the backend but are hidden behind
+"Coming soon".
 
 ### FAQs
 
@@ -588,9 +696,11 @@ and Slack.
 
 ## Known limitations
 
-- **Web-widget replies** — the bot answers on your website, but human replies from the dashboard are only supported for Discord, Slack, and Telegram. The web widget returns a clear 409 until a transport is added.
+- **Slack and the web widget are coming soon** — both appear as "Coming soon" on the
+  Integrations page and cannot be connected right now. Discord and Telegram are live.
 - **Telegram FAQ import** — Telegram bots get no access to chat history through the Bot API, so there is nothing to import. Add Telegram FAQs by hand.
-- **Telegram needs a token, not a click** — unlike Discord and Slack, Telegram offers no bot OAuth screen, so connecting it means pasting a token from @BotFather. This is a Telegram limitation, not a design choice.
+- **Telegram needs a token, not a click** — unlike Discord, Telegram offers no bot OAuth screen, so connecting it means pasting a token from @BotFather. This is a Telegram limitation, not a design choice.
+- **One provider app for Discord** — the Discord OAuth app is configured once by the operator via `DISCORD_CLIENT_ID/SECRET`; users then connect their own servers with one click. Each user's server connection is stored per event and replies stay in the channel that asked.
 - **Safari and session cookies** — cross-site refresh cookies can be blocked by Safari's ITP. Chrome, Firefox, and Edge are unaffected. Affected users just sign in again.
 - **Single-process OAuth state** — the one-time connection tokens are held in memory, so a server restart mid-connection (or running more than one API instance) invalidates a flow already in progress. Users just click Connect again.
 

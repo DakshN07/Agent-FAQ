@@ -63,25 +63,31 @@ class IntegrationManager extends EventEmitter {
             return;
         }
 
+        // Channel allow-list chosen in the dashboard. Empty means answer in
+        // every channel the bot can see (the default).
+        const adapterConfig = {
+            allowedChannelIds: Array.isArray(full.meta?.channels) ? full.meta.channels : [],
+        };
+
         let adapterInstance;
         switch (platform) {
             case 'discord':
                 adapterInstance = new DiscordAdapter(
-                    eventId, {},
+                    eventId, adapterConfig,
                     credentials,
                     this.handleIncomingMessage.bind(this)
                 );
                 break;
             case 'slack':
                 adapterInstance = new SlackAdapter(
-                    eventId, {},
+                    eventId, adapterConfig,
                     credentials,
                     this.handleIncomingMessage.bind(this)
                 );
                 break;
             case 'telegram':
                 adapterInstance = new TelegramAdapter(
-                    eventId, {},
+                    eventId, adapterConfig,
                     credentials,
                     this.handleIncomingMessage.bind(this)
                 );

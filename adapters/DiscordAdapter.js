@@ -29,6 +29,12 @@ class DiscordAdapter extends BaseAdapter {
                 // Ignore self and other bots
                 if (message.author.bot) return;
 
+                // If the dashboard selected specific channels, only answer there.
+                const allowed = Array.isArray(this.config?.allowedChannelIds)
+                    ? this.config.allowedChannelIds
+                    : [];
+                if (allowed.length > 0 && !allowed.includes(message.channel.id)) return;
+
                 // Normalizing message
                 const normalizedMsg = {
                     eventId: this.eventId,

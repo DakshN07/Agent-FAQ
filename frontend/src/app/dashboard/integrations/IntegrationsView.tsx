@@ -10,35 +10,37 @@ import {
   Copy,
   Check,
   AlertCircle,
-  ExternalLink,
   Download,
   Link2,
   RefreshCw,
-  Plug,
+  SlidersHorizontal,
 } from "lucide-react";
-import { api, type IntegrationState } from "@/lib/api";
+import { api, type IntegrationState, type OAuthPlatformStatus } from "@/lib/api";
+import { readOnboarding, onboardingPlatforms } from "@/lib/onboarding";
 import ConnectButton from "@/components/ConnectButton";
 import TelegramConnectDialog from "@/components/TelegramConnectDialog";
 import ImportFaqsDialog from "@/components/ImportFaqsDialog";
+import ChannelPickerDialog from "@/components/ChannelPickerDialog";
+import ChannelSetupGuide from "@/components/ChannelSetupGuide";
 import { useActiveEvent } from "@/components/dashboard/DashboardShell";
 import {
   DashboardPage,
   PageHeader,
   LoadingState,
   NoEventState,
-  SectionLabel,
 } from "@/components/dashboard/PageChrome";
 import { SpotlightCard } from "@/components/ui/MotionPrimitives";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils";
 
-// Backend base URL — must match the deployed API (set NEXT_PUBLIC_API_URL in the
-// frontend deployment). The widget script snippet has to point at the API origin.
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-
 /** Platforms whose message history we can actually read (see services/faqImport.js). */
-const IMPORTABLE = new Set(["discord", "slack"]);
+const IMPORTABLE = new Set(["discord"]);
 
+/**
+ * Only Discord and Telegram are live right now. Slack and the web widget are
+ * shown as "Coming soon" — their backend adapters stay in the repo for when
+ * they are enabled.
+ */
 const CHANNEL_PLATFORMS = [
   {
     name: "Discord",
@@ -47,14 +49,7 @@ const CHANNEL_PLATFORMS = [
     setupHint: "You'll pick the server and approve the permissions Discord shows you.",
     icon: MessageCircle,
     color: "#5865F2",
-  },
-  {
-    name: "Slack",
-    platform: "slack" as const,
-    description: "Answer questions in your Slack workspace.",
-    setupHint: "You'll pick the workspace and approve the scopes Slack shows you.",
-    icon: MessageSquare,
-    color: "#E01E5A",
+    live: true,
   },
   {
     name: "Telegram",
@@ -63,6 +58,16 @@ const CHANNEL_PLATFORMS = [
     setupHint: "Telegram connects with a bot token from @BotFather.",
     icon: MessageCircle,
     color: "#26A5E4",
+    live: true,
+  },
+  {
+    name: "Slack",
+    platform: "slack" as const,
+    description: "Answer questions in your Slack workspace.",
+    setupHint: "Coming soon — Slack will connect with one click.",
+    icon: MessageSquare,
+    color: "#E01E5A",
+    live: false,
   },
 ];
 
@@ -73,9 +78,16 @@ type Props = {
   reasonParam: string | null;
   /** `?platform=<platform>` — which platform the attempt was for. */
   platformParam: string | null;
+  /** `?setup=1` — first visit right after account/workspace creation. */
+  setupParam?: string | null;
 };
 
-export default function IntegrationsView({ connectedParam, reasonParam, platformParam }: Props) {
+export default function IntegrationsView({
+  connectedParam,
+  reasonParam,
+  platformParam,
+  setupParam,
+}: Props) {
   const { eventId, ready, events } = useActiveEvent();
   const [status, setStatus] = useState<Record<string, IntegrationState> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,9 +95,62 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
   const [redirecting, setRedirecting] = useState<string | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
   const [importingFrom, setImportingFrom] = useState<"discord" | "slack" | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [channelPicker, setChannelPicker] = useState<{
+    platform: "discord";
+    name: string;
+  } | null>(null);
+  const [copiedSetup, setCopiedSetup] = useState<string | null>(null);
+  const [oauthStatus, setOauthStatus] = useState<Record<string, OAuthPlatformStatus | null>>({});
+  const [setupChannels, setSetupChannels] = useState<string[]>([]);
 
   const activeEvent = events.find((e: any) => e._id === eventId);
+
+  // Channels picked during the landing wizard (kept in localStorage until the
+  // user has connected them) are highlighted and shown first.
+  useEffect(() => {
+    setSetupChannels(onboardingPlatforms(readOnboarding()));
+  }, []);
+
+  // Ask the backend whether Discord OAuth is configured on this server, so an
+  // unconfigured deployment shows exact setup instructions instead of a
+  // dead-end error when Connect is clicked. (Telegram needs no server credentials.)
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    api
+      .getOAuthStatus("discord")
+      .then((discord) => {
+        if (!cancelled) setOauthStatus({ discord });
+      })
+      .catch(() => {
+        // Non-fatal: the card falls back to the normal Connect button.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
+
+  const orderedPlatforms = useMemo(() => {
+    const rank = (platform: string) => {
+      const idx = setupChannels.indexOf(platform);
+      return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+    };
+    // Live channels first (onboarding picks highlighted), coming-soon last.
+    return [...CHANNEL_PLATFORMS].sort((a, b) => {
+      if (a.live !== b.live) return a.live ? -1 : 1;
+      return rank(a.platform) - rank(b.platform);
+    });
+  }, [setupChannels]);
+
+  const copySetupValue = async (value: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedSetup(key);
+      window.setTimeout(() => setCopiedSetup(null), 1600);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
 
   const refresh = useCallback(async () => {
     if (!eventId) {
@@ -121,9 +186,9 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
         text: reasonParam === "declined" ? "You cancelled the connection." : "The connection didn't complete.",
       };
     }
-    if (!CHANNEL_PLATFORMS.some((p) => p.platform === connectedParam)) return null;
-    const name = CHANNEL_PLATFORMS.find((p) => p.platform === connectedParam)!.name;
-    return { tone: "success" as const, text: `${name} is connected.` };
+    const app = CHANNEL_PLATFORMS.find((p) => p.live && p.platform === connectedParam);
+    if (!app) return null;
+    return { tone: "success" as const, text: `${app.name} is connected.` };
   }, [connectedParam, reasonParam]);
 
   /**
@@ -139,6 +204,7 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
       setError("Select or create an event before connecting a channel.");
       return;
     }
+    if (platform === "slack") return; // coming soon
     if (platform === "telegram") {
       setTelegramOpen(true);
       return;
@@ -157,10 +223,6 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
     }
   };
 
-  const widgetSnippet = eventId
-    ? `<script src="${API_BASE_URL}/api/widget/script.js" data-event-id="${eventId}"></script>`
-    : null;
-
   if (!ready) {
     return (
       <DashboardPage className="max-w-5xl">
@@ -176,7 +238,7 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
       <PageHeader
         eyebrow="System · channels"
         title="Integrations"
-        description="Connect a channel and your FAQs start answering questions there. Every message flows through the same LangGraph pipeline and knowledge base."
+        description="Connect Discord or Telegram and your FAQs start answering there. Slack and the web widget are coming soon; every reply goes back to the same app and channel."
         actions={
           <>
             {connectedCount > 0 && (
@@ -237,6 +299,16 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
         </div>
       )}
 
+      {setupParam === "1" && !connectedParam && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.07] px-3.5 py-2.5 text-xs text-indigo-200">
+          <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
+          Workspace created. Connect a channel below
+          {setupChannels.length > 0
+            ? " — the ones you picked during setup are listed first."
+            : " whenever you're ready."}
+        </div>
+      )}
+
       {error && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/[0.07] px-3.5 py-2.5 text-xs text-rose-200">
           <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
@@ -249,9 +321,14 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
       ) : (
         <>
           <div className="grid gap-4">
-            {CHANNEL_PLATFORMS.map((app, index) => {
-              const connected = !!status?.[app.platform]?.connected;
-              const platformReason = reasonFor(app.platform);
+            {orderedPlatforms.map((app, index) => {
+              const live = app.live;
+              const connected = live && !!status?.[app.platform]?.connected;
+              const platformReason = live ? reasonFor(app.platform) : null;
+              const chosenInSetup = live && setupChannels.includes(app.platform);
+              const platformConfig = oauthStatus[app.platform];
+              const needsServerSetup =
+                live && app.platform !== "telegram" && platformConfig?.configured === false;
               return (
                 <motion.div
                   key={app.platform}
@@ -259,7 +336,13 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  <SpotlightCard className="relative overflow-hidden p-5 sm:p-6" interactive={false}>
+                  <SpotlightCard
+                    className={cn(
+                      "relative overflow-hidden p-5 sm:p-6",
+                      !live && "opacity-75"
+                    )}
+                    interactive={false}
+                  >
                     <span
                       className="pointer-events-none absolute inset-y-0 left-0 w-[2px] opacity-70"
                       style={{ background: `linear-gradient(180deg, transparent, ${app.color}, transparent)` }}
@@ -281,7 +364,12 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                             <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-white">
                               {app.name}
                             </h3>
-                            {!loading &&
+                            {!live ? (
+                              <StatusBadge tone="info" mono>
+                                Coming soon
+                              </StatusBadge>
+                            ) : (
+                              !loading &&
                               (connected ? (
                                 <StatusBadge tone="success" dot>
                                   Connected
@@ -290,7 +378,13 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                                 <StatusBadge tone="neutral" mono>
                                   Not connected
                                 </StatusBadge>
-                              ))}
+                              ))
+                            )}
+                            {chosenInSetup && (
+                              <StatusBadge tone="info" mono>
+                                Chosen in setup
+                              </StatusBadge>
+                            )}
                           </div>
                           <p className="mt-1 text-[13px] leading-relaxed text-zinc-400">
                             {app.description}
@@ -312,26 +406,84 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                                 : platformReason}
                             </p>
                           )}
+                          {needsServerSetup && platformConfig && (
+                            <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3 text-[11px] leading-relaxed text-amber-100/80">
+                              <div className="font-medium text-amber-200">Server setup needed</div>
+                              <p className="mt-1">
+                                Add{" "}
+                                <code className="rounded bg-black/30 px-1 py-0.5 font-mono text-[10px] text-amber-100">
+                                  {platformConfig.envNames?.join(", ") || "the provider credentials"}
+                                </code>{" "}
+                                to the backend environment, then register this redirect URL in the{" "}
+                                {app.name} app:
+                              </p>
+                              {platformConfig.callbackUrl && (
+                                <div className="mt-2 flex items-center gap-1.5">
+                                  <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg border border-white/[0.08] bg-black/30 px-2 py-1 font-mono text-[10px] text-amber-100">
+                                    {platformConfig.callbackUrl}
+                                  </code>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      copySetupValue(
+                                        platformConfig.callbackUrl as string,
+                                        `${app.platform}:callback`
+                                      )
+                                    }
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[10px] text-amber-100 transition-colors hover:bg-white/[0.07]"
+                                  >
+                                    {copiedSetup === `${app.platform}:callback` ? (
+                                      <Check className="h-3 w-3" strokeWidth={2} />
+                                    ) : (
+                                      <Copy className="h-3 w-3" strokeWidth={1.5} />
+                                    )}
+                                    {copiedSetup === `${app.platform}:callback` ? "Copied" : "Copy"}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {(app.platform === "discord" || app.platform === "telegram") && (
+                            <ChannelSetupGuide platform={app.platform} />
+                          )}
                         </div>
                       </div>
 
                       {loading ? (
                         <Loader2 className="h-5 w-5 shrink-0 animate-spin text-zinc-500" strokeWidth={1.5} />
+                      ) : !live ? (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-sm font-medium text-zinc-400">
+                          Coming soon
+                        </span>
                       ) : (
                         <div className="relative shrink-0">
-                          {/* Overlay spinner while the full-page redirect is in flight. */}
-                          {redirecting === app.platform && (
-                            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-full bg-[#0b0c10]/80">
-                              <Loader2 className="h-4 w-4 animate-spin text-zinc-300" strokeWidth={1.5} />
-                            </div>
-                          )}
                           <div className="flex flex-wrap items-center gap-2">
+                            {/* Once connected, choose which channel(s) the bot
+                                answers in. Empty selection = all channels. */}
+                            {connected && IMPORTABLE.has(app.platform) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setChannelPicker({
+                                    platform: "discord",
+                                    name: app.name,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/20 hover:text-white"
+                                title={`Choose which ${app.name} channels the bot answers in`}
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                {status?.[app.platform]?.channels?.length
+                                  ? `Channels (${status[app.platform].channels!.length})`
+                                  : "All channels"}
+                              </button>
+                            )}
                             {/* Once connected, offer to pull in answers they've already
                                 written down in that channel. */}
                             {connected && IMPORTABLE.has(app.platform) && (
                               <button
                                 type="button"
-                                onClick={() => setImportingFrom(app.platform as "discord" | "slack")}
+                                onClick={() => setImportingFrom("discord")}
                                 className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/20 hover:text-white"
                                 title={`Import existing questions from ${app.name}`}
                               >
@@ -339,14 +491,21 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                                 Import FAQs
                               </button>
                             )}
-                            <ConnectButton
-                              platform={app.platform}
-                              eventId={eventId}
-                              state={status?.[app.platform]}
-                              redirectReason={platformReason}
-                              onConnect={() => handleConnect(app.platform)}
-                              onRefresh={refresh}
-                            />
+                            {needsServerSetup ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-300">
+                                Setup required
+                              </span>
+                            ) : (
+                              <ConnectButton
+                                platform={app.platform}
+                                eventId={eventId}
+                                state={status?.[app.platform]}
+                                redirectReason={platformReason}
+                                connecting={redirecting === app.platform}
+                                onConnect={() => handleConnect(app.platform)}
+                                onRefresh={refresh}
+                              />
+                            )}
                           </div>
                         </div>
                       )}
@@ -357,9 +516,9 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
             })}
           </div>
 
-          {/* Web widget — no OAuth, just a script tag. */}
-          <SpotlightCard className="mt-4 p-5 sm:p-6" interactive={false}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
+          {/* Web widget — coming soon. */}
+          <SpotlightCard className="mt-4 p-5 opacity-75 sm:p-6" interactive={false}>
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex min-w-0 items-start gap-4">
                 <div
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border"
@@ -377,71 +536,18 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
                       Web Widget
                     </h3>
                     <StatusBadge tone="info" mono>
-                      script tag · no OAuth
+                      Coming soon
                     </StatusBadge>
                   </div>
                   <p className="mt-1 text-[13px] leading-relaxed text-zinc-400">
-                    Embed a chat widget on your event website. No connection needed — drop one
-                    script tag before{" "}
-                    <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-zinc-300">
-                      &lt;/body&gt;
-                    </code>
-                    .
+                    Embeddable web chat widget — coming soon. Discord and Telegram are live today.
                   </p>
                 </div>
               </div>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-sm font-medium text-zinc-400">
+                Coming soon
+              </span>
             </div>
-
-            <div className="mt-5">
-              <SectionLabel>Install snippet</SectionLabel>
-              {widgetSnippet ? (
-                <div className="flex items-stretch gap-2">
-                  <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-xl border border-white/[0.07] bg-black/40 px-3.5 py-3 font-mono text-[11px] text-indigo-200">
-                    {widgetSnippet}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(widgetSnippet);
-                      setCopied(true);
-                      window.setTimeout(() => setCopied(false), 1800);
-                    }}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors",
-                      copied
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:text-white"
-                    )}
-                  >
-                    {copied ? (
-                      <Check className="h-3.5 w-3.5" strokeWidth={2} />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    )}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-500">Select an event to get your snippet.</p>
-              )}
-            </div>
-
-            <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-500">
-              <Plug className="h-3.5 w-3.5 text-zinc-600" strokeWidth={1.5} />
-              Paste it inside the{" "}
-              <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[10px] text-zinc-300">
-                &lt;body&gt;
-              </code>{" "}
-              of your website.
-              <a
-                href="https://console.discord.com/developers/applications"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-indigo-300 hover:text-indigo-200 hover:underline"
-              >
-                Discord apps <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-              </a>
-            </p>
           </SpotlightCard>
         </>
       )}
@@ -464,6 +570,19 @@ export default function IntegrationsView({ connectedParam, reasonParam, platform
           platformName={importingFrom === "discord" ? "Discord" : "Slack"}
           onClose={() => setImportingFrom(null)}
           onImported={refresh}
+        />
+      )}
+
+      {channelPicker && eventId && (
+        <ChannelPickerDialog
+          eventId={eventId}
+          platform={channelPicker.platform}
+          platformName={channelPicker.name}
+          onClose={() => setChannelPicker(null)}
+          onSaved={() => {
+            setChannelPicker(null);
+            refresh();
+          }}
         />
       )}
     </DashboardPage>

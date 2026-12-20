@@ -55,7 +55,9 @@ export default function WorkflowAnimation() {
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.1 }}
-                  className="bg-black/60 border border-white/5 rounded-xl p-3 flex flex-col items-center gap-1 shadow-lg text-center"
+                  className={`bg-black/60 border border-white/5 rounded-xl p-3 flex flex-col items-center gap-1 shadow-lg text-center ${
+                    channel === "Slack" ? "opacity-55" : ""
+                  }`}
                 >
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                     channel === "Discord" ? "bg-indigo-500/10 text-indigo-400" :
@@ -64,6 +66,9 @@ export default function WorkflowAnimation() {
                     <MessageSquare className="w-4 h-4" />
                   </div>
                   <span className="text-[11px] text-gray-400 font-medium">{channel}</span>
+                  {channel === "Slack" && (
+                    <span className="text-[8px] font-mono uppercase tracking-wider text-zinc-500">soon</span>
+                  )}
                 </motion.div>
               ))}
             </div>

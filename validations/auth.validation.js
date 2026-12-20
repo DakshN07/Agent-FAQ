@@ -1,9 +1,24 @@
 const joi = require('joi');
 
+const onboardingSchema = joi
+  .object({
+    buildingType: joi.string().max(60).allow(''),
+    orgName: joi.string().max(120).allow(''),
+    channels: joi.array().items(joi.string().max(30)).max(10),
+    expectedMessages: joi.string().max(40).allow(''),
+    aiGoals: joi.array().items(joi.string().max(60)).max(10),
+  })
+  .optional();
+
 const register = joi.object({
   username: joi.string().min(3).max(60).required(),
   email: joi.string().email().required(),
   password: joi.string().min(8).required(),
+  // Optional org/onboarding context from the landing-page flow. Used to
+  // pre-populate and create the user's first workspace at registration time.
+  orgName: joi.string().max(120).allow(''),
+  role: joi.string().valid('user', 'admin', 'moderator', 'owner'),
+  onboarding: onboardingSchema,
 });
 
 const login = joi.object({

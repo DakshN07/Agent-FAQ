@@ -37,6 +37,25 @@ export type IntegrationState = {
   connectedAt?: string;
   lastError?: string | null;
   runtimeError?: string | null;
+  /** Channel IDs the bot is allowed to answer in. Empty = all channels. */
+  channels?: string[];
+};
+
+export type OnboardingData = {
+  buildingType?: string;
+  orgName?: string;
+  channels?: string[];
+  expectedMessages?: string;
+  aiGoals?: string[];
+};
+
+export type OAuthPlatformStatus = {
+  platform: string;
+  configured: boolean;
+  usesOauth: boolean;
+  callbackUrl?: string | null;
+  envNames?: string[];
+  webhookUrlTemplate?: string | null;
 };
 
 let accessToken: string | null = null;
@@ -201,13 +220,23 @@ export const api = {
     return data;
   },
 
-  async register(userData: { username: string; email: string; password?: string; role?: string }) {
-    const data = await apiRequest<{ token: string; user: any }>('/api/auth/register', {
+  async register(userData: {
+    username: string;
+    email: string;
+    password?: string;
+    role?: string;
+    orgName?: string;
+    onboarding?: OnboardingData;
+  }) {
+    const data = await apiRequest<{ token: string; user: any; event?: any }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(userData),
     });
     if (data.token) setToken(data.token);
     if (data.user) setStoredUser(data.user);
+    // The backend creates the user's first workspace during registration.
+    // Select it immediately so the dashboard never opens without an event.
+    if (data.event?._id) setStoredActiveEventId(data.event._id);
     return data;
   },
 
@@ -423,9 +452,7 @@ export const api = {
 
   /** Whether the server has app credentials configured for this platform. */
   async getOAuthStatus(platform: 'discord' | 'slack' | 'telegram') {
-    return apiRequest<{ platform: string; configured: boolean; usesOauth: boolean }>(
-      `/api/oauth/${platform}/status`
-    );
+    return apiRequest<OAuthPlatformStatus>(`/api/oauth/${platform}/status`);
   },
 
   /**
@@ -461,6 +488,26 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify({ eventId }),
     });
+  },
+
+  /** Lists the channels a connected bot can see + the current allow-list. */
+  async getIntegrationChannels(eventId: string, platform: 'discord' | 'slack') {
+    return apiRequest<{
+      platform: string;
+      channels: { id: string; name: string; topic?: string }[];
+      selected: string[];
+    }>(`/api/events/${eventId}/integrations/${platform}/channels`);
+  },
+
+  /** Restricts a connected bot to specific channels (empty = all channels). */
+  async setIntegrationChannels(eventId: string, platform: string, channelIds: string[]) {
+    return apiRequest<{ platform: string; channels: string[]; status: IntegrationState }>(
+      `/api/events/${eventId}/integrations/${platform}/channels`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ channelIds }),
+      }
+    );
   },
 
   // --------------------------------------------------------------------------

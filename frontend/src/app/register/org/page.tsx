@@ -14,9 +14,10 @@ import {
   EyeOff,
   Check,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { readOnboarding, type OnboardingPayload } from "@/lib/onboarding";
 import MistralKeyStep from "@/components/MistralKeyStep";
 import AuthShell from "@/components/auth/AuthShell";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
@@ -34,7 +35,18 @@ export default function RegisterOrgPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("account");
+  const [onboarding, setOnboarding] = useState<OnboardingPayload | null>(null);
   const router = useRouter();
+
+  // Prefill from the landing-page wizard so the user never has to type their
+  // organization name or pick channels twice.
+  useEffect(() => {
+    const stored = readOnboarding();
+    if (stored) {
+      setOnboarding(stored);
+      if (stored.orgName) setOrgName((prev) => prev || stored.orgName);
+    }
+  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,28 +54,29 @@ export default function RegisterOrgPage() {
     setIsLoading(true);
 
     try {
-      await api.register({
+      const onboardingPayload = onboarding
+        ? { ...onboarding, orgName: orgName || onboarding.orgName }
+        : undefined;
+
+      const result = await api.register({
         username: adminName || orgName,
         email,
         password,
         role: "admin",
+        orgName,
+        onboarding: onboardingPayload,
       });
 
-      // Save user & org details
-      localStorage.setItem(
-        "agent_faq_user",
-        JSON.stringify({
-          username: adminName,
-          org: orgName,
-          email: email,
-          role: "admin",
-        })
-      );
+      // api.register() already stores the server user and selects the
+      // workspace created for us; keep the legacy key in sync for the rest of
+      // the app.
       localStorage.setItem("onboarding_orgName", orgName);
+      if (result.event?._id) {
+        localStorage.setItem("agent_faq_active_event", result.event._id);
+      }
 
-      // Account exists — send them to the AI-key step before the dashboard.
-      // This is where the user is pointed at console.mistral.ai to get their
-      // own key; it can be skipped and added later from Settings.
+      // Account + workspace exist — collect the user's own Mistral key before
+      // the dashboard. This can be skipped and added later from Settings.
       setStep("mistral");
     } catch (err: any) {
       // Never fake a successful registration — surface the real error.
@@ -171,6 +184,34 @@ export default function RegisterOrgPage() {
             </div>
           </div>
 
+          {onboarding && (onboarding.channels.length > 0 || onboarding.buildingType) && (
+            <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] px-3.5 py-3 text-xs">
+              <div className="flex items-center gap-2 font-medium text-indigo-200">
+                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Carried over from your setup
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {onboarding.buildingType && (
+                  <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-300">
+                    {onboarding.buildingType}
+                  </span>
+                )}
+                {onboarding.channels.map((channel) => (
+                  <span
+                    key={channel}
+                    className="rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2 py-0.5 text-[11px] text-indigo-200"
+                  >
+                    {channel}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                We&apos;ll create this workspace for you and highlight these channels on the
+                Integrations page.
+              </p>
+            </div>
+          )}
+
           <div>
             <label htmlFor="reg-email" className={labelClass}>
               Work email
@@ -257,7 +298,7 @@ export default function RegisterOrgPage() {
             <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             Account created — add your Mistral key to activate the agent.
           </div>
-          <MistralKeyStep onDone={() => router.push("/dashboard")} />
+          <MistralKeyStep onDone={() => router.push("/dashboard/integrations?setup=1")} />
         </div>
       )}
 
@@ -265,7 +306,7 @@ export default function RegisterOrgPage() {
         <div className="mt-6 space-y-2 text-center text-xs text-zinc-500">
           <p className="flex items-center justify-center gap-1.5">
             <Sparkles className="h-3 w-3 text-indigo-300" strokeWidth={1.5} />
-            Self-learning FAQ agent for Discord, Slack, Telegram &amp; web.
+            Self-learning FAQ agent for Discord &amp; Telegram. Slack and the web widget are coming soon.
           </p>
           <p>
             Already have an organization?{" "}

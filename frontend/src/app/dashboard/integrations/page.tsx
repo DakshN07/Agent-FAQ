@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Integrations · Agent-FAQ",
-  description: "Connect your Discord, Slack and Telegram channels.",
+  description: "Connect Discord and Telegram channels.",
 };
 
 /**
@@ -34,6 +34,7 @@ export default async function IntegrationsPage(props: {
       connectedParam={first("connected")}
       reasonParam={first("reason")}
       platformParam={first("platform")}
+      setupParam={first("setup")}
     />
   );
 }

@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Event = require('../models/Event');
 const config = require('../config/env');
+const logger = require('../utils/logger');
 
 const JWT_SECRET = config.jwt.secret;
 const { authenticate } = require('../middleware/auth');
@@ -90,23 +92,75 @@ router.put('/me', authenticate, validate(authValidation.updateMe), async (req, r
  *       400:
  *         description: Validation error
  */
+/** Unique 6-character invite code for a freshly created workspace. */
+const generateInviteCode = async () => {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const existing = await Event.findOne({ inviteCode: code }).select('_id');
+    if (!existing) return code;
+  }
+  return `${Date.now().toString(36).slice(-6)}`.toUpperCase();
+};
+
 // POST /api/auth/register
 router.post('/register', validate(authValidation.register), async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const { username, email, password, orgName, onboarding, role } = req.body;
 
     const existingUser = await User.findOne({ $or: [{ email }, { username }] });
     if (existingUser) {
       return res.status(400).json({ error: 'User already exists' });
     }
 
-    const user = new User({ username, email, password });
+    const workspaceName =
+      (orgName || onboarding?.orgName || '').trim() || `${username}'s workspace`;
+    const isOrgSignup = Boolean(orgName || onboarding);
+    const user = new User({
+      username,
+      email,
+      password,
+      role: role || (isOrgSignup ? 'admin' : 'user'),
+      organizationName: workspaceName,
+    });
     await user.save();
+
+    // Every account starts with a workspace so the dashboard is usable
+    // immediately. Without this, a new user landed on an empty dashboard with
+    // no active event and every integration endpoint 404'd.
+    let event = null;
+    try {
+      event = await Event.create({
+        name: workspaceName,
+        description: onboarding?.buildingType ? `${onboarding.buildingType} support workspace` : '',
+        managerId: user._id,
+        inviteCode: await generateInviteCode(),
+        preferences: {
+          buildingType: onboarding?.buildingType || '',
+          channels: Array.isArray(onboarding?.channels) ? onboarding.channels : [],
+          expectedMessages: onboarding?.expectedMessages || '',
+          aiGoals: Array.isArray(onboarding?.aiGoals) ? onboarding.aiGoals : [],
+        },
+      });
+    } catch (eventErr) {
+      // Do not fail the account because workspace creation hiccuped; the user
+      // can create one from the dashboard.
+      logger.error(`[auth] Could not create default workspace for ${user._id}: ${eventErr.message}`);
+    }
 
     const { accessToken, refreshToken } = await tokenService.issueSession(user);
     tokenService.setRefreshCookie(res, refreshToken);
 
-    res.status(201).json({ token: accessToken, user: { id: user._id, username: user.username, email: user.email } });
+    res.status(201).json({
+      token: accessToken,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        org: user.organizationName || workspaceName,
+      },
+      event,
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -156,7 +210,16 @@ router.post('/login', loginLimiter, validate(authValidation.login), async (req, 
     const { accessToken, refreshToken } = await tokenService.issueSession(user);
     tokenService.setRefreshCookie(res, refreshToken);
 
-    res.json({ token: accessToken, user: { id: user._id, username: user.username, email: user.email } });
+    res.json({
+      token: accessToken,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        org: user.organizationName || '',
+      },
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

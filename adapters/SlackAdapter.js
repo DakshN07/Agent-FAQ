@@ -66,6 +66,12 @@ class SlackAdapter extends BaseAdapter {
         // Ignore anything that isn't an inbound user message: bot echoes,
         // edits, deletions, joins, and our own replies (which have bot_id).
         if (payload.event && payload.event.type === 'message' && !payload.event.bot_id && !payload.event.subtype) {
+            const allowed = Array.isArray(this.config?.allowedChannelIds)
+                ? this.config.allowedChannelIds
+                : [];
+            if (allowed.length > 0 && !allowed.includes(payload.event.channel)) {
+                return null;
+            }
             return {
                 eventId: this.eventId,
                 sourcePlatform: 'slack',

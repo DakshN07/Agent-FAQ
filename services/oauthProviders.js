@@ -95,13 +95,15 @@ async function exchangeCode(platform, { clientId, clientSecret, code, redirectUr
     if (!cfg) throw new Error(`Unsupported OAuth platform: ${platform}`);
 
     if (platform === 'slack') {
+        // Slack requires the same redirect_uri that was used in the authorize
+        // step; omitting it fails with `invalid_redirect_uri`.
         const res = await axios.post(cfg.tokenUrl, null, {
-            params: { client_id: clientId, client_secret: clientSecret, code },
+            params: { client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri },
         });
         if (!res.data.ok) throw new Error(`Slack refused the code: ${res.data.error}`);
 
         // Also resolve the workspace name so the dashboard can show "Acme Corp".
-        let teamName = null;
+        let teamName = res.data.team?.name || null;
         try {
             const auth = await axios.post('https://slack.com/api/auth.test', {}, {
                 headers: { Authorization: `Bearer ${res.data.access_token}` },
@@ -134,7 +136,25 @@ async function exchangeCode(platform, { clientId, clientSecret, code, redirectUr
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
 
-    const guild = res.data.guild || {};
+    let guild = res.data.guild || {};
+
+    // The authorize response includes `guild` for a bot install, but not every
+    // Discord flow returns it. Fall back to the guilds the bot just joined so
+    // channel listing / import still has a guild id to work with.
+    if (!guild.id && res.data.access_token) {
+        try {
+            const guildsRes = await axios.get('https://discord.com/api/v10/users/@me/guilds', {
+                headers: { Authorization: `Bot ${res.data.access_token}` },
+                timeout: 10000,
+            });
+            const guilds = Array.isArray(guildsRes.data) ? guildsRes.data : [];
+            if (guilds.length > 0) guild = guilds[0];
+        } catch {
+            // Non-fatal: the connection still works, only the display name /
+            // channel listing may be unavailable until reconnect.
+        }
+    }
+
     return {
         token: res.data.access_token,
         guildId: guild.id || null,

@@ -141,6 +141,7 @@ export default function LivePreview() {
       (Object.keys(SCENARIOS) as ChannelKey[]).map((key) => ({
         key,
         ...CHANNEL_META[normalizeChannel(key)],
+        label: key === "slack" ? "Slack (soon)" : CHANNEL_META[normalizeChannel(key)].label,
       })),
     []
   );

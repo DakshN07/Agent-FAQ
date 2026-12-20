@@ -38,7 +38,7 @@ const STEPS = [
   {
     icon: Radio,
     title: "Ready for channels",
-    desc: "Connect Discord, Slack, Telegram or the web widget right after.",
+    desc: "Connect Discord or Telegram right after (Slack and web coming soon).",
   },
 ];
 

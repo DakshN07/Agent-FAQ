@@ -22,7 +22,7 @@ export default function ConversationalOnboarding({ onComplete, onBackToLanding }
   const [data, setData] = useState<OnboardingData>({
     buildingType: "",
     orgName: "",
-    channels: ["Discord", "Telegram", "Slack"], // Discord, Telegram, Slack checked by default
+    channels: ["Discord", "Telegram"], // live channels by default
     expectedMessages: "",
     aiGoals: [],
   });
@@ -69,8 +69,12 @@ export default function ConversationalOnboarding({ onComplete, onBackToLanding }
   // Step 1 Options
   const buildingOptions = ["SaaS", "Community", "Event", "E-Commerce", "Agency", "Startup", "Other"];
 
-  // Step 3 Options
-  const channelOptions = ["Discord", "Telegram", "Slack"];
+  // Step 3 Options — Slack is coming soon, so it can't be selected yet.
+  const channelOptions = [
+    { name: "Discord", live: true },
+    { name: "Telegram", live: true },
+    { name: "Slack", live: false },
+  ];
 
   // Step 4 Options
   const messageOptions = ["<1000", "1000-5000", "5000-25000", "25000+"];
@@ -232,15 +236,19 @@ export default function ConversationalOnboarding({ onComplete, onBackToLanding }
 
                   <div className="space-y-3">
                     {channelOptions.map((channel) => {
-                      const isChecked = data.channels.includes(channel);
+                      const isChecked = data.channels.includes(channel.name);
                       return (
                         <button
-                          key={channel}
-                          onClick={() => toggleChannel(channel)}
+                          key={channel.name}
+                          type="button"
+                          disabled={!channel.live}
+                          onClick={() => channel.live && toggleChannel(channel.name)}
                           className={`w-full p-4 rounded-xl border flex items-center justify-between transition-all text-left ${
-                            isChecked
-                              ? "bg-white/5 border-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.1)]"
-                              : "bg-white/2 border-white/5 text-gray-400 hover:border-white/10 hover:text-white"
+                            !channel.live
+                              ? "bg-white/[0.02] border-white/5 text-gray-500 cursor-not-allowed opacity-70"
+                              : isChecked
+                                ? "bg-white/5 border-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.1)] cursor-pointer"
+                                : "bg-white/2 border-white/5 text-gray-400 hover:border-white/10 hover:text-white cursor-pointer"
                           }`}
                         >
                           <div className="flex items-center gap-3 font-semibold">
@@ -249,10 +257,10 @@ export default function ConversationalOnboarding({ onComplete, onBackToLanding }
                             }`}>
                               {isChecked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                             </div>
-                            {channel}
+                            {channel.name}
                           </div>
                           <span className="text-[10px] uppercase font-mono text-gray-500">
-                            {isChecked ? "Selected" : "Not selected"}
+                            {!channel.live ? "Coming soon" : isChecked ? "Selected" : "Not selected"}
                           </span>
                         </button>
                       );

@@ -100,6 +100,8 @@ function toPublicJSON(integration, runtime = {}) {
     label: integration.meta?.label || null,
     connectedAt: integration.connectedAt || integration.createdAt,
     lastError: integration.lastError || null,
+    // IDs of channels this bot is allowed to answer in. Empty = all channels.
+    channels: Array.isArray(integration.meta?.channels) ? integration.meta.channels : [],
     ...runtime,
   };
 }

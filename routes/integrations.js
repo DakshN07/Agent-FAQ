@@ -105,6 +105,79 @@ router.post('/:platform/reconnect', authenticate, checkEventAdmin, async (req, r
 });
 
 // ---------------------------------------------------------------------------
+// Channel selection — choose which channels the bot answers in
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/events/:eventId/integrations/:platform/channels
+ * Lists the channels the connected bot can see, plus the current allow-list.
+ */
+router.get('/:platform/channels', authenticate, checkEventAdmin, async (req, res, next) => {
+    const { platform, eventId } = req.params;
+    try {
+        if (!['discord', 'slack'].includes(platform)) {
+            return res.status(400).json({ error: `Channel selection is not supported for ${platform}.` });
+        }
+        const credentials = await loadCredentials(eventId, platform);
+        const channels = await faqImport.listSources(platform, credentials);
+        const integration = await Integration.findOne({ eventId, platform });
+        res.json({
+            platform,
+            channels,
+            selected: Array.isArray(integration?.meta?.channels) ? integration.meta.channels : [],
+        });
+    } catch (error) {
+        next(Object.assign(error, { statusCode: error.statusCode || 502 }));
+    }
+});
+
+/**
+ * PUT /api/events/:eventId/integrations/:platform/channels
+ * Body: { channelIds: string[] }. An empty array means "answer everywhere".
+ */
+router.put('/:platform/channels', authenticate, checkEventAdmin, async (req, res, next) => {
+    const { platform, eventId } = req.params;
+    const raw = req.body?.channelIds;
+    try {
+        if (!['discord', 'slack', 'telegram'].includes(platform)) {
+            return res.status(400).json({ error: `Channel selection is not supported for ${platform}.` });
+        }
+        if (!Array.isArray(raw)) {
+            return res.status(400).json({ error: 'channelIds must be an array.' });
+        }
+
+        const channelIds = [
+            ...new Set(
+                raw
+                    .filter((v) => typeof v === 'string' && v.trim())
+                    .map((v) => v.trim())
+            ),
+        ].slice(0, 200);
+
+        const integration = await Integration.findOne({ eventId, platform });
+        if (!integration) {
+            return res.status(409).json({ error: `Connect ${platform} before choosing channels.` });
+        }
+
+        integration.meta = { ...(integration.meta || {}), channels: channelIds };
+        await integration.save();
+
+        // Restart the adapter so the new allow-list takes effect immediately.
+        try {
+            await integrationManager.stopIntegration(eventId, platform);
+            await integrationManager.startIntegration({ eventId, platform });
+        } catch (err) {
+            logger.warn(`[integrations] ${platform} adapter restart after channel update failed: ${err.message}`);
+        }
+
+        const status = await integrationManager.getStatus(eventId);
+        res.json({ platform, channels: channelIds, status: status[platform] });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ---------------------------------------------------------------------------
 // FAQ import — pull existing Q&A out of a connected channel
 // ---------------------------------------------------------------------------
 

@@ -96,7 +96,7 @@ export function CommandPalette({
       { id: "nav-knowledge", group: "Navigate", label: "Knowledge Base", hint: "FAQs & semantic match tester", icon: Database, keywords: "faq faqs docs", run: () => go("/dashboard/knowledge") },
       { id: "nav-suggestions", group: "Navigate", label: "AI Suggestions", hint: "Unknown questions to review", icon: Zap, keywords: "learning cluster approval", run: () => go("/dashboard/suggestions") },
       { id: "nav-moderation", group: "Navigate", label: "Moderation", hint: "Spam, toxicity & injection flags", icon: Shield, keywords: "safety toxic filter", run: () => go("/dashboard/moderation") },
-      { id: "nav-integrations", group: "Navigate", label: "Integrations", hint: "Discord, Slack, Telegram, Web", icon: Plug, keywords: "channels connect discord slack telegram widget", run: () => go("/dashboard/integrations") },
+      { id: "nav-integrations", group: "Navigate", label: "Integrations", hint: "Discord & Telegram (Slack, web soon)", icon: Plug, keywords: "channels connect discord slack telegram widget", run: () => go("/dashboard/integrations") },
       { id: "nav-analytics", group: "Navigate", label: "Analytics", hint: "Resolution & platform breakdown", icon: BarChart3, keywords: "charts stats metrics", run: () => go("/dashboard/analytics") },
       { id: "nav-team", group: "Navigate", label: "Team", hint: "Members & roles", icon: Users, keywords: "members invite roles rbac", run: () => go("/dashboard/team") },
       { id: "nav-settings", group: "Navigate", label: "Settings", hint: "Threshold, security, API keys", icon: Settings, keywords: "threshold similarity mistral password", run: () => go("/dashboard/settings") },

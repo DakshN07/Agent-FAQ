@@ -190,6 +190,8 @@ router.get('/telegram/status', authenticate, (req, res) => {
         // "ready"; the user still has to supply their own bot token.
         configured: true,
         usesOauth: false,
+        callbackUrl: null,
+        envNames: [],
     });
 });
 
@@ -300,6 +302,15 @@ router.get('/:platform/status', authenticate, (req, res) => {
         platform,
         configured: configReady(platform),
         usesOauth: true,
+        // Surfaced so the dashboard can tell an admin exactly what redirect
+        // URL to register in the provider's app settings.
+        callbackUrl: callbackUrl(req, platform),
+        envNames:
+            platform === 'discord'
+                ? ['DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET']
+                : ['SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET'],
+        webhookUrlTemplate:
+            platform === 'slack' ? `${backendOrigin(req)}/api/webhooks/slack/:eventId` : null,
     });
 });
 

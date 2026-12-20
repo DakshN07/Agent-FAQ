@@ -718,7 +718,7 @@ export default function KnowledgeBasePage() {
             Your vector index is empty
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-zinc-400">
-            Add your first FAQ manually, or connect Discord or Slack and import pinned Q&amp;A in a
+            Add your first FAQ manually, or connect Discord and import pinned Q&amp;A in a
             few clicks. The agent starts answering as soon as entries are indexed.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">

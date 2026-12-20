@@ -10,6 +10,14 @@ const EventSchema = new mongoose.Schema({
   // stored 0.8 can never shadow the user-facing global knob silently.
   faqThreshold: { type: Number, min: 0, max: 1 },
   inviteCode: { type: String, unique: true },
+  // Answers captured during the landing-page onboarding wizard. Persisted so
+  // the dashboard and channel setup do not have to ask for them again.
+  preferences: {
+    buildingType: { type: String, default: '' },
+    channels: { type: [String], default: [] },
+    expectedMessages: { type: String, default: '' },
+    aiGoals: { type: [String], default: [] },
+  },
   instagramHandle: { type: String, default: '' },
   websiteUrl: { type: String, default: '' },
   contactNumber: { type: String, default: '' },

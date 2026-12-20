@@ -20,6 +20,13 @@ class TelegramAdapter extends BaseAdapter {
                 // Ignore commands for now (messages starting with /)
                 if (ctx.message.text.startsWith('/')) return;
 
+                // Optional chat allow-list configured from the dashboard.
+                const chatId = ctx.chat.id.toString();
+                const allowed = Array.isArray(this.config?.allowedChannelIds)
+                    ? this.config.allowedChannelIds
+                    : [];
+                if (allowed.length > 0 && !allowed.includes(chatId)) return;
+
                 const normalizedMsg = {
                     eventId: this.eventId,
                     sourcePlatform: 'telegram',

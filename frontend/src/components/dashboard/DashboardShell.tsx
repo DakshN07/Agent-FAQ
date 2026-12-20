@@ -177,11 +177,16 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       const list: PaletteEvent[] = Array.isArray(data) ? data : [];
       setEvents(list);
       const stored = getStoredActiveEventId() || "";
-      if (stored) {
+      // Only keep a stored selection if it still exists for this account.
+      // A stale id (deleted event, or another account on the same browser)
+      // otherwise leaves every page stuck on "No event selected".
+      if (stored && list.some((ev) => ev._id === stored)) {
         setEventId(stored);
       } else if (list.length > 0) {
         setStoredActiveEventId(list[0]._id);
         setEventId(list[0]._id);
+      } else {
+        setEventId("");
       }
     } catch {
       // Leave any cached selection in place; individual pages surface errors.
@@ -197,7 +202,13 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   // Re-sync after navigating (e.g. creating a new event sets the active id)
   useEffect(() => {
     const stored = getStoredActiveEventId() || "";
-    if (stored && stored !== eventId) setEventId(stored);
+    if (
+      stored &&
+      stored !== eventId &&
+      (events.length === 0 || events.some((ev) => ev._id === stored))
+    ) {
+      setEventId(stored);
+    }
     setMobileOpen(false);
     setEventMenuOpen(false);
     setProfileMenuOpen(false);

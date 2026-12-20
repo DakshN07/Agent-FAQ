@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Agent-FAQ | Omnichannel AI Support OS",
   description:
-    "Autonomous AI support agent for Discord, Telegram, Slack and the web. Grounded in your knowledge base with Qdrant RAG and LangGraph.",
+    "Autonomous AI support agent for Discord and Telegram (Slack and the web coming soon). Grounded in your knowledge base with Qdrant RAG and LangGraph.",
 };
 
 export const viewport: Viewport = {

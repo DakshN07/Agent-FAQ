@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ConversationalOnboarding from "@/components/ConversationalOnboarding";
-import IntegrationScreen from "@/components/IntegrationScreen";
 import LivePreview from "@/components/landing/LivePreview";
 import PipelineFlow from "@/components/landing/PipelineFlow";
 import {
@@ -31,16 +30,9 @@ import {
   MagneticButton,
   SpotlightCard,
 } from "@/components/ui/MotionPrimitives";
+import { saveOnboarding, type OnboardingPayload } from "@/lib/onboarding";
 
-type FlowState = "hero" | "onboarding" | "integrations";
-
-interface OnboardingResult {
-  buildingType: string;
-  orgName: string;
-  channels: string[];
-  expectedMessages: string;
-  aiGoals: string[];
-}
+type FlowState = "hero" | "onboarding";
 
 const NAV_LINKS = [
   { label: "Architecture", href: "#architecture" },
@@ -135,13 +127,6 @@ function ThresholdPreview() {
 
 export default function HomePage() {
   const [flow, setFlow] = useState<FlowState>("hero");
-  const [onboardingData, setOnboardingData] = useState<OnboardingResult>({
-    buildingType: "",
-    orgName: "",
-    channels: [],
-    expectedMessages: "",
-    aiGoals: [],
-  });
   const [scrolled, setScrolled] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const shouldReduceMotion = useReducedMotion();
@@ -157,17 +142,13 @@ export default function HomePage() {
 
   const handleStartOnboarding = () => setFlow("onboarding");
 
-  const handleOnboardingComplete = (data: OnboardingResult) => {
-    setOnboardingData(data);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("onboarding_orgName", data.orgName);
-      localStorage.setItem("onboarding_channels", JSON.stringify(data.channels));
-    }
-    setFlow("integrations");
-  };
-
-  const handleIntegrationsComplete = (_connected: string[]) => {
-    router.push("/dashboard");
+  // Keep the wizard's answers and take the user straight to account creation.
+  // The register page prefills from this payload, creates the workspace, and
+  // lands on /dashboard/integrations with these channels highlighted — no
+  // intermediate page re-asking for the same details.
+  const handleOnboardingComplete = (data: OnboardingPayload) => {
+    saveOnboarding(data);
+    router.push("/register/org");
   };
 
   return (
@@ -274,8 +255,8 @@ export default function HomePage() {
                   className="mx-auto mt-6 max-w-2xl text-pretty text-[15px] leading-relaxed text-zinc-400 sm:text-[17px]"
                 >
                   Agent-FAQ grounds every reply in your own knowledge base with vector search across
-                  Discord, Slack, Telegram and the web. Confident questions get instant answers —
-                  uncertain ones go to a human, then sync straight back into the KB.
+                  Discord and Telegram — with Slack and the web coming soon. Confident questions get
+                  instant answers — uncertain ones go to a human, then sync straight back into the KB.
                 </motion.p>
 
                 <motion.div
@@ -457,30 +438,31 @@ export default function HomePage() {
                         <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-white">Omnichannel adapters</h3>
                       </div>
                       <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-500">
-                        4 surfaces
+                        2 live · 2 soon
                       </span>
                     </div>
                     <p className="mb-5 max-w-md text-[13px] leading-relaxed text-zinc-400">
-                      Native adapters for Discord, Slack and Telegram plus an embeddable web widget.
-                      Connect a channel once and the same LangGraph pipeline serves all of them.
+                      Native adapters are live for Discord and Telegram. Slack and the embeddable web
+                      widget are coming soon. Connect a channel once and the same LangGraph pipeline
+                      serves it.
                     </p>
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       {[
-                        { name: "Discord", icon: Hash, color: "text-[#8b95ff]", bg: "bg-[#5865F2]/10", border: "border-[#5865F2]/25" },
-                        { name: "Slack", icon: MessageCircle, color: "text-[#ff6b93]", bg: "bg-[#E01E5A]/10", border: "border-[#E01E5A]/25" },
-                        { name: "Telegram", icon: Send, color: "text-[#5cc6f5]", bg: "bg-[#26A5E4]/10", border: "border-[#26A5E4]/25" },
-                        { name: "Web Widget", icon: Globe, color: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/25" },
+                        { name: "Discord", icon: Hash, color: "text-[#8b95ff]", bg: "bg-[#5865F2]/10", border: "border-[#5865F2]/25", live: true },
+                        { name: "Telegram", icon: Send, color: "text-[#5cc6f5]", bg: "bg-[#26A5E4]/10", border: "border-[#26A5E4]/25", live: true },
+                        { name: "Slack", icon: MessageCircle, color: "text-[#ff6b93]", bg: "bg-[#E01E5A]/10", border: "border-[#E01E5A]/25", live: false },
+                        { name: "Web Widget", icon: Globe, color: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/25", live: false },
                       ].map((ch) => {
                         const Icon = ch.icon;
                         return (
-                          <div key={ch.name} className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+                          <div key={ch.name} className={cn("rounded-xl border border-white/[0.07] bg-white/[0.02] p-3", !ch.live && "opacity-70")}>
                             <div className={cn("mb-2.5 flex h-8 w-8 items-center justify-center rounded-lg border", ch.bg, ch.border)}>
                               <Icon className={cn("h-4 w-4", ch.color)} strokeWidth={1.5} />
                             </div>
                             <div className="text-xs font-medium text-zinc-200">{ch.name}</div>
                             <div className="mt-1 flex items-center gap-1.5 font-mono text-[10px] text-zinc-500">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                              one-click connect
+                              <span className={cn("h-1.5 w-1.5 rounded-full", ch.live ? "bg-emerald-400" : "bg-zinc-600")} />
+                              {ch.live ? "one-click connect" : "coming soon"}
                             </div>
                           </div>
                         );
@@ -684,28 +666,6 @@ export default function HomePage() {
           </motion.div>
         )}
 
-        {/* ================================================================
-            INTEGRATION MANAGER
-            ================================================================ */}
-        {flow === "integrations" && (
-          <motion.div
-            key="integrations"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ ease: easeCurve, duration: 0.45 }}
-            className="relative min-h-screen w-full"
-          >
-            <AmbientBackground />
-            <div className="relative z-10">
-              <IntegrationScreen
-                selectedChannels={onboardingData.channels}
-                orgName={onboardingData.orgName}
-                onComplete={handleIntegrationsComplete}
-              />
-            </div>
-          </motion.div>
-        )}
       </AnimatePresence>
     </main>
   );

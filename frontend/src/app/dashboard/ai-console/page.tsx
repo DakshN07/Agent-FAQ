@@ -41,7 +41,7 @@ type ConsoleMessage = {
 const SAMPLE_PROMPTS = [
   "How do I connect my Discord bot?",
   "What's your refund policy?",
-  "Can I import existing FAQs from Slack?",
+  "Can I import existing FAQs from Discord?",
   "How do I reset my password?",
 ];
 

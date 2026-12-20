@@ -18,7 +18,7 @@ const NODES = [
   {
     id: "channel",
     label: "Channel Message",
-    sub: "Discord · Slack · Telegram · Web",
+    sub: "Discord · Telegram live · Slack & Web coming soon",
     x: 20,
     y: 176,
     w: 190,

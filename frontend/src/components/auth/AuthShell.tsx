@@ -64,8 +64,8 @@ export function AuthShell({
               night.
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-zinc-400">
-              One autonomous agent across Discord, Slack, Telegram and your website — with a human
-              review loop that turns every miss into a new FAQ.
+              One autonomous agent across Discord and Telegram (Slack and web coming soon) — with a
+              human review loop that turns every miss into a new FAQ.
             </p>
 
             <ul className="mt-9 space-y-4">
