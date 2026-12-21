@@ -283,7 +283,7 @@ function FaqEditorDrawer({
       open={open}
       onClose={onClose}
       title={isNew ? "New FAQ" : "Edit FAQ"}
-      subtitle="Changes are embedded into Qdrant automatically so the agent can retrieve them immediately."
+      subtitle="Changes are embedded automatically so the agent can retrieve them immediately."
       width="max-w-2xl"
       footer={
         <div className="flex items-center justify-between gap-3">
@@ -653,7 +653,7 @@ export default function KnowledgeBasePage() {
   return (
     <DashboardPage>
       <PageHeader
-        eyebrow="Knowledge · Qdrant vector index"
+        eyebrow="Knowledge · vector index"
         title="Knowledge Base"
         description="Every FAQ is embedded and retrieved semantically. Write in markdown, test phrasings against your threshold, and keep answers channel-ready."
         actions={

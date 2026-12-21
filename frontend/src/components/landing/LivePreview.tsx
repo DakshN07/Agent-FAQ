@@ -247,7 +247,7 @@ export default function LivePreview() {
                   <div className="flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/[0.08] px-3 py-1.5">
                     <Sparkles className="h-3 w-3 animate-pulse text-indigo-300" strokeWidth={1.5} />
                     <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-indigo-200">
-                      Embedding · querying Qdrant
+                      Embedding · searching FAQs
                     </span>
                     <span className="flex gap-0.5">
                       {[0, 1, 2].map((i) => (
@@ -336,7 +336,7 @@ export default function LivePreview() {
               Retrieval inspector
             </span>
             <span className="rounded border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">
-              langgraph · qdrant
+              langgraph · vector search
             </span>
           </div>
 

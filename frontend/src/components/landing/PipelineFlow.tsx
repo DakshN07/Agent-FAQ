@@ -36,8 +36,8 @@ const NODES = [
     icon: ShieldCheck,
   },
   {
-    id: "qdrant",
-    label: "Qdrant Vector Search",
+    id: "vector",
+    label: "Vector Search",
     sub: "Top-k semantic retrieval",
     x: 500,
     y: 176,
@@ -171,7 +171,7 @@ export default function PipelineFlow() {
             strokeWidth="1.5"
             markerEnd={branch === "review" ? "url(#arrow-amber)" : "url(#arrow-dim)"}
           />
-          {/* Feedback loop from KB back into Qdrant */}
+          {/* Feedback loop from KB back into the FAQ index */}
           <path
             d="M 1180 292 C 1180 8 600 8 600 176"
             stroke="rgba(129,140,248,0.22)"
@@ -214,7 +214,7 @@ export default function PipelineFlow() {
 
           {/* Loop label */}
           <text x="890" y="26" textAnchor="middle" className="fill-zinc-500" style={{ font: "500 10px var(--font-mono)", letterSpacing: "0.12em" }}>
-            APPROVED FAQ RE-EMBEDDED INTO QDRANT
+            APPROVED FAQ RE-EMBEDDED INTO KB
           </text>
         </svg>
 
@@ -273,7 +273,7 @@ export default function PipelineFlow() {
 
       {/* Mobile / tablet stacked flow */}
       <ol className="relative space-y-2.5 border-l border-white/[0.08] pl-5 lg:hidden">
-        {["channel", "moderation", "qdrant", "auto", "review", "sync"].map((id) => {
+        {["channel", "moderation", "vector", "auto", "review", "sync"].map((id) => {
           const node = NODES.find((n) => n.id === id)!;
           const Icon = node.icon;
           const isAuto = id === "auto";

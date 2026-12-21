@@ -48,7 +48,7 @@ cd frontend && npm install && cd ..   # frontend
 cp .env.example .env       # then edit it (see Step 2)
 cp frontend/.env.example frontend/.env.local
 
-docker compose up -d       # starts MongoDB, Qdrant, Redis
+docker compose up -d       # starts MongoDB and Redis
 
 npm run dev                          # terminal 1 — API on :4000
 cd frontend && npm run dev           # terminal 2 — UI on :3000
@@ -63,7 +63,7 @@ Open **http://localhost:3000**, create an account, and paste your AI key when as
 | Tool | Version | Why |
 |------|---------|-----|
 | [Node.js](https://nodejs.org) | 18 or newer | Runs the backend and frontend |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB, Qdrant, Redis — saves you installing three databases by hand |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB and Redis - saves you installing them by hand |
 | A [Mistral](https://mistral.ai) account | free tier | The AI that answers questions. You get a free API key. |
 
 You also need Docker's memory to be at least 2 GB (Docker Desktop → Settings → Resources).
@@ -72,7 +72,7 @@ You also need Docker's memory to be at least 2 GB (Docker Desktop → Settings �
 
 ## Step 1 — Start the database services
 
-The app needs three supporting services. `docker compose` starts all of them at once:
+The app needs only two supporting services, and `docker compose` starts both at once:
 
 ```bash
 docker compose up -d
@@ -82,16 +82,17 @@ That starts:
 
 | Service | Port | What it's for |
 |---------|------|----------------|
-| **MongoDB** | 27017 | Stores your FAQs, users, conversations |
-| **Qdrant** | 6333 | Stores FAQ "meanings" so the AI can match questions |
+| **MongoDB** | 27017 | Stores your FAQs, users, conversations, and FAQ embeddings for semantic search |
 | **Redis** | 6379 | Keeps you signed in across server restarts (optional) |
 
-> **Redis is genuinely optional.** If you skip it, sessions live in memory and you just have to log in again whenever the server restarts. Qdrant is **not** optional — without it the AI cannot match answers.
+FAQ embeddings live directly on each FAQ document in MongoDB and are searched there with cosine similarity, so no separate vector database or account is required.
+
+> **Redis is genuinely optional.** If you skip it, sessions live in memory and you just have to log in again whenever the server restarts.
 
 To start only what you need:
 
 ```bash
-docker compose up -d mongo qdrant    # skip Redis
+docker compose up -d mongo             # skip Redis
 ```
 
 Check they're healthy:
@@ -100,20 +101,7 @@ Check they're healthy:
 docker compose ps
 ```
 
-### Using a hosted Qdrant instead of Docker
-
-Qdrant Cloud has a free tier with 1 GB — plenty for thousands of FAQs.
-
-1. Create a free cluster at [qdrant.tech](https://qdrant.tech)
-2. Copy the cluster URL and API key
-3. Put them in `.env`:
-
-```env
-QDRANT_URL=https://your-cluster.cloud.qdrant.io:6333
-QDRANT_API_KEY=your_api_key
-```
-
-You do **not** need to create a collection — Agent-FAQ creates the `faqs` collection automatically the first time it saves a FAQ.
+If you use a local MongoDB installation or a hosted MongoDB Atlas cluster instead of Docker, just set `MONGO_URI` in `.env` and skip the Mongo container.
 
 ---
 
@@ -146,7 +134,6 @@ Everything else already has a working default. The full list, with what each one
 | `PORT` | no | Which port the API listens on. Defaults to `4000`. |
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
 | `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links and emails. |
-| `QDRANT_URL` | no | Where Qdrant is. Defaults to `http://localhost:6333`. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
 | `MISTRAL_API_KEY` | no | Shared AI key. **You usually don't need this** — see Step 5. |
 | `GEMINI_API_KEY` | no | Only used to auto-write starter FAQs. Optional. |
@@ -188,12 +175,23 @@ A healthy response looks like this:
     "mistralKeyConfigured": false,
     "note": "No shared MISTRAL_API_KEY. Users must add their own from the dashboard."
   },
-  "vectorDb": { "status": "uninitialized", "exists": false, "latencyMs": 12 }
+  "vectorDb": {
+    "status": "ok",
+    "backend": "mongodb",
+    "collection": "faqs",
+    "exists": false,
+    "totalFaqs": 0,
+    "points": 0,
+    "missingEmbeddings": 0,
+    "latencyMs": 12
+  }
 }
 ```
 
-- `vectorDb.status: "uninitialized"` is **fine** at this point — it just means no FAQ has been saved yet. The collection is created on the first save.
-- `vectorDb.status: "error"` means Qdrant isn't reachable. See [Troubleshooting](#troubleshooting).
+- `vectorDb.exists: false` means no FAQ has been saved yet. Once you add or import a FAQ, its embedding is stored on the FAQ document in MongoDB and `points` increases.
+- `vectorDb.status: "uninitialized"` means FAQs exist but none have embeddings yet - set a Mistral key and run `node scripts/backfill-embeddings.js`.
+- `vectorDb.status: "error"` means MongoDB is disconnected or the health query failed. See [Troubleshooting](#troubleshooting).
+- `missingEmbeddings` shows how many FAQs still need a vector; they won't match questions until backfilled.
 
 ---
 
@@ -416,7 +414,7 @@ When a question arrives, it passes through four agents in sequence:
 
 1. **Moderation** — is this spam, abuse, or a scam? Flags it and stops.
 2. **Supervisor** — route it to the right specialist.
-3. **FAQ agent** — turn the question into a vector, search Qdrant for the closest FAQs, and answer using only what it found. If the best match is below your similarity threshold, it declines instead of guessing.
+3. **FAQ agent** — turn the question into a vector, search the event's FAQ embeddings stored in MongoDB for the closest FAQs, and answer using only what it found. If the best match is below your similarity threshold, it declines instead of guessing.
 4. **Analytics agent** — for admin questions about usage.
 
 **Your similarity threshold** is how confident the match must be. It's set per event, falls back to the global setting, and defaults to `0.85`. Higher means the bot only answers when it's very sure — fewer wrong answers, more escalations. Lower means it answers more, but may stretch.
@@ -427,30 +425,35 @@ A question the bot can't confidently answer gets saved to **Unknown Questions** 
 
 ## Troubleshooting
 
-### `vectorDb.status: "error"` / "fetch failed"
+### `vectorDb.status: "error"` or `"uninitialized"`
 
-Qdrant isn't running.
+- **`error`** means MongoDB is disconnected or the health query failed. Check the `database` field in `/health` and make sure MongoDB is reachable. For Docker:
 
-```bash
-docker compose up -d qdrant
-docker compose ps          # confirm it's up
-```
+  ```bash
+  docker compose up -d mongo
+  docker compose ps          # confirm it's up
+  ```
 
-Still failing? Check `QDRANT_URL` in `.env` matches what Qdrant reports at `http://localhost:6333`.
+  Still failing? Check `MONGO_URI` in `.env` points at your MongoDB instance.
+
+- **`uninitialized`** means FAQs exist in MongoDB but none have embeddings yet. Set your Mistral key (or `MISTRAL_API_KEY`) and run:
+
+  ```bash
+  node scripts/backfill-embeddings.js
+  ```
 
 ### The AI answers everything with "I couldn't find a verified answer"
 
 The bot found no FAQ above your threshold. In order of likelihood:
 
 1. **No AI key saved** — check Settings → API Keys.
-2. **Qdrant is down**, so there are no vectors to search. Check `/health`.
-3. **Your FAQs have no embeddings** — this happens if they were imported before an AI key existed. Regenerate them:
+2. **Your FAQs have no embeddings** - this happens if they were imported before an AI key existed. Check `missingEmbeddings` in `/health` and regenerate them:
 
    ```bash
    node scripts/backfill-embeddings.js
    ```
 
-4. **Your threshold is too high** — lower it in Settings.
+3. **Your threshold is too high** - lower it in Settings.
 
 ### `Port 4000 is already in use`
 
@@ -508,8 +511,6 @@ MONGO_URI=<your MongoDB Atlas URI>
 JWT_SECRET=<64+ random characters>
 CORS_ORIGINS=https://your-frontend.vercel.app
 FRONTEND_URL=https://your-frontend.vercel.app
-QDRANT_URL=<your Qdrant URL>
-QDRANT_API_KEY=<your Qdrant key>
 REDIS_URL=<your Redis URL>
 
 # Discord one-click connect (required for the Discord card to work)
@@ -538,7 +539,8 @@ since `NEXT_PUBLIC_*` values are baked in at build time).
    `https://agent-faq-api.onrender.com`.
 2. Deploy the frontend to Vercel with `NEXT_PUBLIC_API_URL` pointing at that backend URL.
 3. Backend env: set `CORS_ORIGINS` and `FRONTEND_URL` to your Vercel URL, plus
-   `MONGO_URI`, `JWT_SECRET`, `QDRANT_URL`, `QDRANT_API_KEY`, and `REDIS_URL`.
+   `MONGO_URI`, `JWT_SECRET`, and `REDIS_URL`. FAQ embeddings are stored in MongoDB,
+   so there is no separate vector database to configure.
 4. **Discord (one-time operator step):**
    - Discord Developer Portal → your app → **OAuth2 → Redirects** → add
      `https://<your-backend>/api/oauth/discord/callback`.
@@ -554,7 +556,6 @@ since `NEXT_PUBLIC_*` values are baked in at build time).
 
 > **MongoDB Atlas:** allow Render's outbound IPs (or `0.0.0.0/0` for testing) in
 > Atlas → Network Access, and use a dedicated database name in `MONGO_URI`.
-> **Qdrant Cloud:** copy both the cluster URL and API key.
 > **Render port:** Render supplies `PORT` automatically; if you use the included
 > [`render.yaml`](./render.yaml), it sets `PORT=10000` and `healthCheckPath: /health`.
 
@@ -584,7 +585,7 @@ Agent-FAQ/
 │   ├── ai.js          Starter FAQ generation
 │   ├── embedding.js   Question → vector
 │   ├── mistralKey.js  Per-user AI key handling
-│   └── vectorStore.js Qdrant wrapper
+│   └── vectorStore.js MongoDB FAQ embedding search
 ├── utils/             Logger, crypto, helpers
 ├── server.js          API entry point
 └── tests/             Test suite
@@ -690,7 +691,7 @@ Web widget routes (`/api/widget/...`) also remain in the backend but are hidden 
 | `npm run build:frontend` | Build the dashboard for production |
 | `npm test` | Run the test suite |
 | `node scripts/backfill-embeddings.js` | Regenerate embeddings for existing FAQs |
-| `docker compose up -d` | Start MongoDB, Qdrant, Redis |
+| `docker compose up -d` | Start MongoDB and Redis |
 
 ---
 

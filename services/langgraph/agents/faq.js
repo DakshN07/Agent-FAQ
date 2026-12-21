@@ -40,14 +40,15 @@ async function faqNode(state) {
       return escalate;
     }
 
-    // 2. Search Qdrant for similar FAQs. Failures are loud: searchSimilar
-    //    logs + captures the error and rethrows.
+    // 2. Search MongoDB for similar FAQs (FAQ embeddings live on the Mongo
+    //    documents). Failures are loud: searchSimilar logs + captures the
+    //    error and rethrows.
     let searchResult;
     try {
       searchResult = await searchSimilar(state.eventId, queryEmbedding, 3);
     } catch (err) {
-      // The vector store is unavailable — do not silently pretend we looked.
-      logger.error(`[faq_agent] Qdrant search unavailable for event ${state.eventId}: ${err.message}`);
+      // Vector search is unavailable - do not silently pretend we looked.
+      logger.error(`[faq_agent] FAQ vector search unavailable for event ${state.eventId}: ${err.message}`);
       Sentry.captureException(err);
       return escalate;
     }

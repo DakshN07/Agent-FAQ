@@ -33,7 +33,7 @@ const STEPS = [
   {
     icon: Sparkles,
     title: "Starter FAQs seeded",
-    desc: "Common attendee questions are written and embedded into Qdrant.",
+    desc: "Common attendee questions are written and embedded for semantic search.",
   },
   {
     icon: Radio,

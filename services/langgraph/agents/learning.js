@@ -50,7 +50,7 @@ async function runLearningAgent(eventId, question, answer, sourcePlatform, admin
     });
     await newFaq.save();
 
-    // 4. Sync to Qdrant Vector Database.
+    // 4. FAQ embedding is saved on the Mongo document; vector search reads it directly.
     //    The FAQ is already persisted in Mongo above, so a vector-store
     //    failure must not fail the whole request — but syncFaqVector logs &
     //    captures the error so it is never silent.

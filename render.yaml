@@ -20,10 +20,6 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
-      - key: QDRANT_URL
-        sync: false
-      - key: QDRANT_API_KEY
-        sync: false
       - key: REDIS_URL
         sync: false
       - key: SENTRY_DSN

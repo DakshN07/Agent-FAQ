@@ -144,9 +144,9 @@ if (swaggerEnabled) {
 app.get('/health', async (req, res) => {
   const dbStatus = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
 
-  // Vector-store health is non-fatal for the health check itself (we don't
-  // want hosting providers restarting the service on a Qdrant outage), but it
-  // IS reported so the outage is visible instead of silently degrading the bot.
+  // FAQ-vector-store health is non-fatal for the health check itself (we don't
+  // want hosting providers restarting the service on a vector search hiccup), but it
+  // IS reported so missing embeddings are visible instead of silently degrading the bot.
   const { getHealth } = require('./services/vectorStore');
   const vectorDb = await getHealth();
 

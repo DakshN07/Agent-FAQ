@@ -175,7 +175,7 @@ export default function AISuggestionsPage() {
       const approvedQuestion = active.q;
       setUnknowns((prev) => prev.filter((u) => u.q !== approvedQuestion));
       advance(active.id);
-      showToast("Approved & synced to Qdrant");
+      showToast("Approved & embedded as FAQ");
     } catch (e: any) {
       setActionError(e?.message || "Could not approve this suggestion.");
     } finally {
@@ -243,7 +243,7 @@ export default function AISuggestionsPage() {
       <PageHeader
         eyebrow="Knowledge · self-learning loop"
         title="AI Suggestions"
-        description="Questions the agent couldn't answer with confidence, clustered by frequency. Approve an answer to embed it into Qdrant instantly — or dismiss it from the queue."
+        description="Questions the agent couldn't answer with confidence, clustered by frequency. Approve an answer to embed it instantly — or dismiss it from the queue."
         actions={
           <>
             <StatusBadge tone="warning" dot pulse={suggestions.length > 0}>
@@ -268,7 +268,7 @@ export default function AISuggestionsPage() {
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
           {syncedToast}
-          <span className="ml-auto font-mono text-[10px] text-emerald-300/70">FAQ re-embedded in Qdrant</span>
+          <span className="ml-auto font-mono text-[10px] text-emerald-300/70">FAQ re-embedded</span>
         </motion.div>
       )}
 
@@ -409,7 +409,7 @@ export default function AISuggestionsPage() {
                               setDraft(e.target.value);
                               if (actionError) setActionError(null);
                             }}
-                            placeholder="Write a clear, self-contained answer. It will become a new FAQ embedded into Qdrant…"
+                            placeholder="Write a clear, self-contained answer. It will become a new FAQ embedded for search…"
                             className="w-full resize-y rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-3 text-[13px] leading-relaxed text-white placeholder:text-zinc-600 transition-colors focus:border-indigo-400/50 focus:bg-white/[0.04] focus:outline-none"
                           />
                         </div>
@@ -469,7 +469,7 @@ export default function AISuggestionsPage() {
                 {approving && (
                   <p className="mt-5 flex items-center gap-2 font-mono text-[10px] text-zinc-600">
                     <CornerDownLeft className="h-3 w-3" strokeWidth={1.5} />
-                    POST /api/faqs → embedding → Qdrant upsert
+                    POST /api/faqs → embedding → FAQ indexed
                   </p>
                 )}
               </div>
@@ -516,7 +516,7 @@ export default function AISuggestionsPage() {
               <SectionLabel>How approval works</SectionLabel>
               <p className="text-[12px] leading-relaxed text-zinc-400">
                 Approving creates a real FAQ in this workspace. The backend embeds the question into
-                Qdrant immediately, so the very next user message with similar meaning can be
+                immediately, so the very next user message with similar meaning can be
                 auto-answered at the same threshold as every other entry.
               </p>
               <div className="mt-3 flex items-center gap-2 font-mono text-[10px] text-zinc-600">

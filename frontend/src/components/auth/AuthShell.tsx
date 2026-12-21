@@ -25,7 +25,7 @@ function LogoMark({ className }: { className?: string }) {
 }
 
 const HIGHLIGHTS = [
-  { icon: Database, title: "Grounded answers", desc: "Every reply cites a Qdrant vector match against your FAQs." },
+  { icon: Database, title: "Grounded answers", desc: "Every reply cites a semantic match against your FAQs." },
   { icon: Radio, title: "Live SSE inbox", desc: "Watch conversations stream in and step in the moment confidence drops." },
   { icon: ShieldCheck, title: "Hardened sessions", desc: "In-memory access tokens, rotated httpOnly refresh cookies, Redis-backed." },
 ];
@@ -57,7 +57,7 @@ export function AuthShell({
 
           <div className="max-w-md">
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-indigo-300">
-              LangGraph + Qdrant RAG Engine · v2.0
+              LangGraph + Vector Search Engine · v2.0
             </span>
             <h2 className="mt-4 text-[2.5rem] font-semibold leading-[1.06] tracking-[-0.04em] text-white">
               The support desk that <span className="text-brand-gradient">gets sharper</span> every

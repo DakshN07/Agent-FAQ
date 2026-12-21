@@ -88,9 +88,8 @@ router.post('/', authorizeEvent(), async (req, res, next) => {
         });
         await newFaq.save();
 
-        // Keep the vector store in sync so the FAQ is immediately searchable.
-        // Non-throwing: if no embedding was produced (or Qdrant is down) the
-        // keyword/legacy path still works and the failure is logged loudly.
+        // Non-throwing: if no embedding was produced the FAQ still saves and
+        // remains editable — it just won't match until embeddings are backfilled.
         await syncFaqVector(newFaq);
 
         res.status(201).json(newFaq);

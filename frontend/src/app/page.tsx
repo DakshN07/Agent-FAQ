@@ -235,7 +235,7 @@ export default function HomePage() {
                     <span className="live-ring h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     v2.0
                   </span>
-                  LangGraph + Qdrant RAG Engine
+                  LangGraph + Vector Search Engine
                 </motion.div>
 
                 <motion.h1
@@ -283,7 +283,7 @@ export default function HomePage() {
                 >
                   <span className="flex items-center gap-1.5"><ShieldCheck className="h-3 w-3" strokeWidth={1.5} /> JWT + refresh cookie sessions</span>
                   <span className="flex items-center gap-1.5"><Radio className="h-3 w-3" strokeWidth={1.5} /> Real-time SSE inbox</span>
-                  <span className="flex items-center gap-1.5"><Database className="h-3 w-3" strokeWidth={1.5} /> Qdrant vector retrieval</span>
+                  <span className="flex items-center gap-1.5"><Database className="h-3 w-3" strokeWidth={1.5} /> Vector FAQ retrieval</span>
                 </motion.div>
               </div>
             </section>
@@ -337,7 +337,7 @@ export default function HomePage() {
                   <p className="mt-3 text-sm leading-relaxed text-zinc-400">
                     Moderation screens the message first. Confident vector matches answer instantly;
                     low-confidence questions enter the human queue, and approved replies become new
-                    FAQs embedded back into Qdrant.
+                    FAQs embedded back into the knowledge base.
                   </p>
                 </div>
                 <div className="surface rounded-2xl p-4 sm:p-6">
@@ -365,7 +365,7 @@ export default function HomePage() {
                       approve the drafted answer and it&apos;s synced to the knowledge base in one click.
                     </p>
                     <div className="mt-6 flex flex-wrap gap-2">
-                      {["Cluster unknowns", "Human approves", "Qdrant re-embeds"].map((step, i) => (
+                      {["Cluster unknowns", "Human approves", "FAQ re-embedded"].map((step, i) => (
                         <span
                           key={step}
                           className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300"

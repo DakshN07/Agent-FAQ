@@ -128,7 +128,7 @@ export default function AIConsolePage() {
     <DashboardPage className="flex h-[calc(100dvh-3.5rem)] max-w-none flex-col overflow-hidden">
       <div className="shrink-0">
         <PageHeader
-          eyebrow="AI Console · LangGraph + Qdrant"
+          eyebrow="AI Console · LangGraph + vector search"
           title="Test the pipeline"
           description="Ask a question exactly as a user would. It runs through the same graph as your channel bots — moderation, vector retrieval, threshold routing and reply drafting."
           actions={
@@ -224,7 +224,7 @@ export default function AIConsolePage() {
                           {msg.pending ? (
                             <span className="flex items-center gap-2 text-xs text-zinc-400">
                               <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-300" strokeWidth={1.5} />
-                              Embedding → Qdrant search → drafting reply…
+                              Embedding → semantic FAQ search → drafting reply…
                             </span>
                           ) : (
                             <p className="whitespace-pre-wrap break-words">{msg.text}</p>
@@ -338,7 +338,7 @@ export default function AIConsolePage() {
             <ol className="space-y-3">
               {[
                 { n: "01", title: "Moderation", desc: "Spam, toxicity and prompt-injection patterns are screened before retrieval." },
-                { n: "02", title: "Vector search", desc: "Your question is embedded and matched against the workspace FAQ index in Qdrant." },
+                { n: "02", title: "Vector search", desc: "Your question is embedded and matched against the workspace FAQ embeddings." },
                 { n: "03", title: "Threshold decision", desc: `Strong matches (≥ ${threshold.toFixed(2)}) are answered automatically; weaker ones escalate.` },
                 { n: "04", title: "Human loop", desc: "Escalated questions land in Live Inbox and cluster into AI Suggestions." },
               ].map((step) => (

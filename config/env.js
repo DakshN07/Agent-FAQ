@@ -12,8 +12,6 @@ const envVarsSchema = joi.object({
   // Optional: users bring their own key via the dashboard (see services/mistralKey.js).
   // An empty value is legitimate and must not block boot.
   MISTRAL_API_KEY: joi.string().allow('').optional().description('Shared Mistral key (optional fallback)'),
-  QDRANT_URL: joi.string().allow('').optional().description('Qdrant Vector DB URL'),
-  QDRANT_API_KEY: joi.string().allow('').optional().description('Qdrant API key (required for Qdrant Cloud)'),
   CORS_ORIGINS: joi.string().allow('').optional().description('Comma-separated list of allowed CORS origins'),
   FRONTEND_URL: joi.string().allow('').optional().description('Public frontend base URL (for invite links, emails)'),
   // Optional AI providers (only Mistral is required for the core pipeline)
@@ -61,10 +59,6 @@ module.exports = {
   },
   sentry: {
     dsn: envVars.SENTRY_DSN,
-  },
-  qdrant: {
-    url: envVars.QDRANT_URL || 'http://localhost:6333',
-    apiKey: envVars.QDRANT_API_KEY || undefined,
   },
   mistral: {
     apiKey: envVars.MISTRAL_API_KEY,

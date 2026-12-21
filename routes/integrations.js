@@ -262,7 +262,7 @@ router.post('/:platform/import-faqs', authenticate, checkEventAdmin, async (req,
                     embedding: embedding || undefined,
                 });
 
-                // Non-throwing: a Qdrant outage must not lose the imported FAQ.
+                // Non-throwing: a missing embedding must not lose the imported FAQ.
                 await syncFaqVector(faq).catch((err) =>
                     logger.warn(`[faqImport] Vector sync failed for imported FAQ: ${err.message}`)
                 );

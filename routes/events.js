@@ -51,8 +51,8 @@ const seedStarterFAQs = async (eventId, userId) => {
                 embedding: embedding || []
             });
 
-            // Non-throwing: syncFaqVector logs failures loudly but never throws,
-            // so a Qdrant outage cannot abort the batch.
+            // Non-throwing: a missing embedding must never abort event creation;
+            // it can be backfilled later with scripts/backfill-embeddings.js.
             await syncFaqVector(faq);
         })
     );
