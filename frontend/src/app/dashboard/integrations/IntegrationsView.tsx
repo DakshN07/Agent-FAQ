@@ -55,7 +55,7 @@ const CHANNEL_PLATFORMS = [
     name: "Telegram",
     platform: "telegram" as const,
     description: "Answer questions from your Telegram bot.",
-    setupHint: "Telegram connects with a bot token from @BotFather.",
+    setupHint: "Token from @BotFather. For groups, turn off privacy mode so the bot can read questions.",
     icon: MessageCircle,
     color: "#26A5E4",
     live: true,

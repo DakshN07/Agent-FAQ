@@ -32,9 +32,9 @@ async function faqNode(state) {
     // 1. Get embedding for the user's query
     const queryEmbedding = await getEmbedding(query, { apiKey: state.mistralApiKey });
     if (!queryEmbedding) {
-      // Loud failure: missing/misconfigured MISTRAL_API_KEY etc. Log & capture
+      // Loud failure: the acting user has no usable Mistral key. Log & capture
       // so it is distinguishable from a genuine "no match".
-      const err = new Error('Failed to generate query embedding (is MISTRAL_API_KEY configured?)');
+      const err = new Error('Failed to generate query embedding (no Mistral key saved for this user)');
       logger.error(`[faq_agent] ${err.message} for event ${state.eventId}`);
       Sentry.captureException(err);
       return escalate;

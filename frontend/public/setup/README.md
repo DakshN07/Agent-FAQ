@@ -10,6 +10,6 @@ hides any image that is still missing.
 | `discord-authorize.png` | Discord permissions screen showing the requested scopes and Authorize button |
 | `telegram-botfather.png` | Telegram chat with @BotFather after sending `/newbot` |
 | `telegram-token.png` | @BotFather's reply containing the HTTP API token (redact the real token) |
-| `telegram-chat.png` | A Telegram chat with the connected bot answering a question |
+| `telegram-chat.png` | A Telegram group chat with the connected bot answering a question (not just `/start`) |
 
 Recommended width: ~900–1200 px, PNG or WebP with a `.png` extension.

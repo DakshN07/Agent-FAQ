@@ -8,6 +8,14 @@ const Faq = require('../models/Faq');
 const { getEmbedding } = require('../services/embedding');
 
 async function backfill() {
+    // Operator-run maintenance script, not the live API. Pass your own key in
+    // the shell; the running server never reads a shared AI key.
+    const apiKey = process.env.MISTRAL_API_KEY;
+    if (!apiKey) {
+        console.error('MISTRAL_API_KEY is required for this one-off script. Export your own key first.');
+        process.exit(1);
+    }
+
     await mongoose.connect(process.env.MONGO_URI);
     console.log('✅ Connected to MongoDB');
 
@@ -19,7 +27,7 @@ async function backfill() {
 
     for (const faq of faqs) {
         try {
-            const embedding = await getEmbedding(faq.question);
+            const embedding = await getEmbedding(faq.question, { apiKey });
             if (embedding) {
                 faq.embedding = embedding;
                 await faq.save();

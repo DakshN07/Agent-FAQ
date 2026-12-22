@@ -3,19 +3,17 @@ const logger = require('../utils/logger');
 /**
  * Mistral API key resolution.
  *
- * Agent-FAQ is "bring your own key": each user pastes their own Mistral API key
- * during onboarding (see frontend `MistralKeyStep`), we verify it against
- * Mistral once, then store it encrypted (AES-256-GCM, see utils/crypto.js).
+ * Agent-FAQ is strictly bring-your-own-key (BYOK). Each user pastes their own
+ * Mistral API key during onboarding (see frontend `MistralKeyStep`), we verify
+ * it against Mistral once, then store it encrypted (AES-256-GCM, see
+ * utils/crypto.js).
  *
- * Resolution order for any AI call:
- *   1. The key stored on the acting user (decrypted on demand)
- *   2. The deployment-wide MISTRAL_API_KEY from the environment
- *
- * The env fallback keeps a single shared key working for self-hosting, local
- * dev, and CI, so the app is usable before anyone completes onboarding.
+ * There is deliberately NO deployment-wide Mistral key fallback. The server
+ * must never spend the operator's tokens on user traffic. If a user has not
+ * saved a key, AI features are disabled for that user until they add one.
  */
 
-// Mistral keys are opaque strings. We only enforce a sane shape and length —
+// Mistral keys are opaque strings. We only enforce a sane shape and length -
 // the authoritative check is the live verification call.
 const KEY_SHAPE = /^[A-Za-z0-9_-]{16,}$/;
 
@@ -43,15 +41,7 @@ function isPlausibleKey(key) {
 /** Last 4 chars of a key, safe to show in the UI so a user can tell keys apart. */
 function maskKey(key) {
   if (typeof key !== 'string' || key.length <= 4) return null;
-  return `••••${key.slice(-4)}`;
-}
-
-/**
- * The deployment-wide fallback key, or null when unset/unusable.
- */
-function envKey() {
-  const raw = process.env.MISTRAL_API_KEY;
-  return isPlausibleKey(raw) ? raw.trim() : null;
+  return `${key.slice(-4)}`;
 }
 
 /**
@@ -109,10 +99,13 @@ async function verifyKey(apiKey) {
 /**
  * Resolve the Mistral key to use for a request.
  *
+ * No env fallback: the key must belong to the acting user. That is the whole
+ * point of BYOK - the operator never pays for someone else's usage.
+ *
  * @param {object} [opts]
- * @param {string} [opts.userId] acting user — their stored key wins
+ * @param {string} [opts.userId] acting user - their stored key wins
  * @param {import('mongoose').Document} [opts.user] already-loaded user doc
- * @returns {Promise<{ key: string|null, source: 'user'|'env'|'none' }>}
+ * @returns {Promise<{ key: string|null, source: 'user'|'none' }>}
  */
 async function resolveMistralKey({ userId, user } = {}) {
   let doc = user;
@@ -132,11 +125,10 @@ async function resolveMistralKey({ userId, user } = {}) {
     if (plaintext && isPlausibleKey(plaintext)) {
       return { key: plaintext, source: 'user' };
     }
-    logger.warn(`[mistralKey] Stored key for user ${doc._id} could not be decrypted; falling back to env.`);
+    logger.warn(`[mistralKey] Stored key for user ${doc._id} could not be decrypted; ask the user to re-enter it.`);
   }
 
-  const fallback = envKey();
-  return fallback ? { key: fallback, source: 'env' } : { key: null, source: 'none' };
+  return { key: null, source: 'none' };
 }
 
-module.exports = { isPlausibleKey, maskKey, envKey, verifyKey, resolveMistralKey };
+module.exports = { isPlausibleKey, maskKey, verifyKey, resolveMistralKey };

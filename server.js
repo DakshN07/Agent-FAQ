@@ -150,23 +150,16 @@ app.get('/health', async (req, res) => {
   const { getHealth } = require('./services/vectorStore');
   const vectorDb = await getHealth();
 
-  // Report which AI key would be used, WITHOUT revealing any key material.
-  // This is what makes "the AI doesn't work" diagnosable from a browser.
-  const { envKey } = require('./services/mistralKey');
-  const hasEnvKey = Boolean(envKey());
-
   const body = {
     status: dbStatus === 'connected' ? 'ok' : 'error',
     database: dbStatus,
     uptime: process.uptime(),
     env: config.env,
-    // 'user' keys are per-account and checked at request time, so here we can
-    // only report whether a shared fallback exists.
+    // Agent-FAQ is BYOK: keys live on user accounts, not on the server. This
+    // health check deliberately cannot (and should not) report a shared key.
     ai: {
-      mistralKeyConfigured: hasEnvKey,
-      note: hasEnvKey
-        ? 'Shared MISTRAL_API_KEY is set. Users can still use their own key.'
-        : 'No shared MISTRAL_API_KEY. Users must add their own from the dashboard.',
+      mode: 'byok',
+      note: 'AI keys are stored per user. This server does not use shared AI keys.',
     },
     vectorDb,
   };

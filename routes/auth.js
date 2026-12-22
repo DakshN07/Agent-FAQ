@@ -22,7 +22,7 @@ const passwordLimiter = createAuthLimiter({ max: 5, message: 'Too many password 
 router.get('/me', authenticate, async (req, res) => {
   try {
     // Cached copies are only written by this route, and we deliberately strip
-    // the (select:false) Mistral key plus anything else sensitive before
+    // the (select:false) Mistral/Gemini keys plus anything else sensitive before
     // caching, so the cached payload is safe to serve verbatim.
     const cacheKey = `user:${req.user.id}`;
     if (redisClient) {
@@ -32,8 +32,8 @@ router.get('/me', authenticate, async (req, res) => {
       }
     }
 
-    // mistralApiKey carries `select: false` in the schema, so it is never
-    // returned even if we forget to exclude it.
+    // mistralApiKey and geminiApiKey carry `select: false` in the schema, so
+    // they are never returned even if we forget to exclude them.
     const user = await User.findById(req.user.id).select('-password');
 
     if (redisClient && user) {
@@ -321,12 +321,11 @@ router.get('/mistral-key', authenticate, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('+mistralApiKey mistralKeyVerifiedAt');
     const hasUserKey = Boolean(user?.mistralApiKey?.ciphertext);
-    const envFallback = require('../services/mistralKey').envKey();
 
     res.json({
-      // The UI prompts for a key unless this is true.
-      configured: hasUserKey || Boolean(envFallback),
-      source: hasUserKey ? 'user' : (envFallback ? 'env' : 'none'),
+      // The UI prompts for a key unless the user has saved their own.
+      configured: hasUserKey,
+      source: hasUserKey ? 'user' : 'none',
       // A stored-but-never-verified key should still nag the user.
       verifiedAt: user?.mistralKeyVerifiedAt || null,
     });
@@ -381,7 +380,7 @@ router.put('/mistral-key', authenticate, async (req, res) => {
   }
 });
 
-// DELETE /api/auth/mistral-key — fall back to the deployment key (or none)
+// DELETE /api/auth/mistral-key - remove this user's key (no shared fallback)
 router.delete('/mistral-key', authenticate, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('+mistralApiKey');
@@ -396,6 +395,97 @@ router.delete('/mistral-key', authenticate, async (req, res) => {
     }
 
     res.json({ message: 'Mistral API key removed.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Bring-your-own Google Gemini API key (optional)
+//
+// Gemini turns an event description into starter FAQs. It is free at the time
+// of writing, so the UI recommends it, but the app still works without it:
+// users can add FAQs manually and Mistral keeps handling matching/answering.
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/auth/gemini-key
+ * Status only - never returns the key itself.
+ */
+router.get('/gemini-key', authenticate, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('+geminiApiKey geminiKeyVerifiedAt');
+    const hasUserKey = Boolean(user?.geminiApiKey?.ciphertext);
+
+    res.json({
+      configured: hasUserKey,
+      source: hasUserKey ? 'user' : 'none',
+      verifiedAt: user?.geminiKeyVerifiedAt || null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * PUT /api/auth/gemini-key
+ * Verifies the submitted key against Google, then stores it encrypted.
+ * A key that fails verification is never persisted.
+ */
+router.put('/gemini-key', authenticate, async (req, res) => {
+  try {
+    const { apiKey } = req.body || {};
+
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      return res.status(400).json({ error: 'apiKey is required' });
+    }
+
+    const geminiKey = require('../services/geminiKey');
+
+    const check = await geminiKey.verifyKey(apiKey);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error });
+    }
+
+    const { encrypt } = require('../utils/crypto');
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    user.geminiApiKey = encrypt(apiKey.trim());
+    user.geminiKeyVerifiedAt = new Date();
+    await user.save();
+
+    if (redisClient) {
+      await redisClient.del(`user:${req.user.id}`);
+    }
+
+    res.json({
+      message: 'Gemini API key saved.',
+      source: 'user',
+      verifiedAt: user.geminiKeyVerifiedAt,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/auth/gemini-key - remove this user's key (no shared fallback)
+router.delete('/gemini-key', authenticate, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('+geminiApiKey');
+    if (user) {
+      user.geminiApiKey = null;
+      user.geminiKeyVerifiedAt = null;
+      await user.save();
+    }
+
+    if (redisClient) {
+      await redisClient.del(`user:${req.user.id}`);
+    }
+
+    res.json({ message: 'Gemini API key removed.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

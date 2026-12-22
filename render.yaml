@@ -24,15 +24,10 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
-      # --- Optional AI providers ---
-      # Users normally add their own Mistral key in the dashboard; this is a
-      # shared fallback only. GEMINI_API_KEY is only used for starter FAQs.
-      - key: MISTRAL_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
+      # --- AI providers ---
+      # No shared AI keys are configured on purpose. Every user brings their
+      # own Mistral key (required) and optional free Gemini key from Settings.
+      # The operator never pays for consumer AI usage.
       # --- Channel integrations ---
       # Discord one-click connect (live): add the Render callback URL in the
       # Discord Developer Portal and enable Message Content Intent.

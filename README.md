@@ -15,7 +15,7 @@ You give it a list of FAQs. It reads each incoming question, figures out the *me
 - [Step 2 — Configure the backend](#step-2--configure-the-backend)
 - [Step 3 — Start the backend](#step-3--start-the-backend)
 - [Step 4 — Start the frontend](#step-4--start-the-frontend)
-- [Step 5 — Get your AI key](#step-5--get-your-ai-key)
+- [Step 5 - Get your AI keys](#step-5--get-your-ai-keys)
 - [Connecting channels (Discord & Telegram)](#connecting-channels-discord--telegram)
 - [Understanding the ports](#understanding-the-ports)
 - [How the AI actually answers](#how-the-ai-actually-answers)
@@ -135,8 +135,7 @@ Everything else already has a working default. The full list, with what each one
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
 | `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links and emails. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
-| `MISTRAL_API_KEY` | no | Shared AI key. **You usually don't need this** — see Step 5. |
-| `GEMINI_API_KEY` | no | Only used to auto-write starter FAQs. Optional. |
+| AI keys | n/a | **No server-wide AI keys.** Every user adds their own Mistral key (required) and optional free Gemini key in Settings → API Keys. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See "Connecting channels". |
 | `TELEGRAM_BOT_TOKEN` | no | Legacy fallback bot token. Not needed — users paste their own @BotFather token in the dashboard. |
@@ -172,8 +171,8 @@ A healthy response looks like this:
   "status": "ok",
   "database": "connected",
   "ai": {
-    "mistralKeyConfigured": false,
-    "note": "No shared MISTRAL_API_KEY. Users must add their own from the dashboard."
+    "mode": "byok",
+    "note": "AI keys are stored per user. This server does not use shared AI keys."
   },
   "vectorDb": {
     "status": "ok",
@@ -220,13 +219,15 @@ NEXT_PUBLIC_API_URL=http://localhost:4000
 
 ---
 
-## Step 5 — Get your AI key
+## Step 5 — Get your AI keys
 
 This is the step that switches the AI from off to on.
 
 ### Why you need one
 
-The AI matches questions to FAQs by converting both into a numeric "meaning" (an *embedding*). That requires an AI model, which requires an API key. Rather than requiring the server operator to supply one, Agent-FAQ uses **your own key** — so usage is billed to you, and you can revoke it anytime.
+The AI matches questions to FAQs by converting both into a numeric "meaning" (an *embedding*). That requires an AI model, which requires an API key. Agent-FAQ is **strictly bring-your-own-key**: every user adds their own key, so usage is billed to that user and can be revoked at any time.
+
+There are deliberately **no server-wide `MISTRAL_API_KEY` or `GEMINI_API_KEY` variables**. The server stores each user's key encrypted and only decrypts it for that user's request. The operator never spends their own tokens on consumer traffic, no matter how many users sign up.
 
 Mistral's free tier is more than enough to evaluate this project.
 
@@ -244,14 +245,32 @@ When you paste a key, the server **verifies it against Mistral before saving it*
 
 ### How your key is handled
 
-- Verified live against Mistral, then encrypted with **AES-256-GCM** before being stored
+- Verified live against Mistral (and Google, for the optional Gemini key), then encrypted with **AES-256-GCM** before being stored
 - Marked `select: false` in the database, so it can't leak into an ordinary query
-- **Never sent back to the browser** — not even masked-and-returned
-- Decrypted only at the moment of an API call
+- **Never sent back to the browser** - not even masked-and-returned
+- Decrypted only at the moment of an API call for that same user
 
-### Don't want to manage a key per user?
+### Optional: add a free Gemini key (recommended)
 
-Leave `MISTRAL_API_KEY` in `.env` and every user shares it. Handy for demos and small teams.
+Mistral handles matching and answering. **Gemini is only used when you create an event**: it reads your description and writes the starter FAQs. Google AI Studio has a free tier, so this is a nice thing to switch on — your wallet will thank you.
+
+1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+2. Click **Create API key** and copy it
+3. Go to **Settings → API Keys → Gemini** and paste it
+
+If you skip Gemini, the app does **not** invent generic FAQs. You can add FAQs manually, or add the key and create the event again so the description can be turned into FAQs.
+
+The same rules apply: verified live against Google, encrypted with **AES-256-GCM**, `select: false`, never returned to the browser, and decrypted only when generating starter FAQs.
+
+### Why there is no shared server key
+
+A shared key would mean the operator pays for every consumer's questions. That works for a local demo, but it is the wrong default for a product: one popular event could burn through the operator's quota, and every user would be spending someone else's account.
+
+So Agent-FAQ has no shared AI key fallback. If a user has not added a Mistral key, AI matching is disabled for that user until they add one. Gemini is optional and follows the same rule.
+
+One-off maintenance scripts (`seed.js`, `scripts/backfill-embeddings.js`) are different: they are run by the operator on their own machine, so they can read `MISTRAL_API_KEY` from your shell. The live API never reads that variable.
+
+If you previously set `MISTRAL_API_KEY` or `GEMINI_API_KEY` in Render/Vercel, delete them. They are ignored by the running API now, and keeping them around only makes it look like the server might pay for user traffic.
 
 ---
 
@@ -330,8 +349,23 @@ This behaviour is covered by `tests/replyRouting.test.js`.
 2. Copy the HTTP API token BotFather gives you (keep it private).
 3. Click **Connect** on the Telegram card, paste the token and verify. We check
    it live against Telegram before saving it.
-4. Open your new bot (or add it to a group) and send a question. The reply comes
-   back in that same Telegram chat only.
+4. Create a Telegram group for FAQ questions (or use an existing one), then add
+   your bot: **Group → Add Members → search the bot's @username → Add**.
+5. Open **@BotFather** again, send `/setprivacy`, choose your bot, and tap
+   **Disable**. This is what lets the bot read normal group messages instead of
+   only commands and @mentions.
+6. Telegram applies the privacy change when the bot rejoins. **Remove the bot
+   from the group and add it again**, or promote it:
+   **Group Info → Administrators → Add Admin → select your bot**. Admin bots
+   receive every message.
+7. Send a question in the group **without @mentioning the bot**. The reply comes
+   back in that same group only. If it still only answers mentions, privacy mode
+   is still on or the bot is not an admin — repeat steps 5–6.
+
+> **Why this matters:** Telegram bots have privacy mode enabled by default. With
+> it on, the bot only receives commands and messages that mention it, so it
+> cannot answer ordinary group questions. Disabling privacy mode (or making the
+> bot a group admin) is the exact switch that grants read access.
 
 ### Setup screenshots
 
@@ -436,7 +470,7 @@ A question the bot can't confidently answer gets saved to **Unknown Questions** 
 
   Still failing? Check `MONGO_URI` in `.env` points at your MongoDB instance.
 
-- **`uninitialized`** means FAQs exist in MongoDB but none have embeddings yet. Set your Mistral key (or `MISTRAL_API_KEY`) and run:
+- **`uninitialized`** means FAQs exist in MongoDB but none have embeddings yet. Add your own Mistral key in Settings → API Keys, then run (with the same key exported in your shell):
 
   ```bash
   node scripts/backfill-embeddings.js
@@ -517,9 +551,7 @@ REDIS_URL=<your Redis URL>
 DISCORD_CLIENT_ID=<Discord Developer Portal → OAuth2 → Client ID>
 DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
 
-# Optional
-MISTRAL_API_KEY=<shared fallback key; users can bring their own instead>
-GEMINI_API_KEY=<only for starter FAQs>
+# No AI keys here on purpose. Every user brings their own Mistral/Gemini key.
 SENTRY_DSN=<error tracking>
 # Email invites (optional)
 SMTP_HOST= SMTP_PORT= SMTP_USER= SMTP_PASS= SMTP_FROM=
@@ -614,9 +646,12 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 | GET | `/api/auth/me` | Current user |
 | PUT | `/api/auth/password` | Change password |
 | POST | `/api/auth/accept-invite` | Join a team |
-| GET | `/api/auth/mistral-key` | Is an AI key configured? |
-| PUT | `/api/auth/mistral-key` | Save an AI key (verified first) |
-| DELETE | `/api/auth/mistral-key` | Remove the AI key |
+| GET | `/api/auth/mistral-key` | Is a Mistral key configured? |
+| PUT | `/api/auth/mistral-key` | Save a Mistral key (verified first) |
+| DELETE | `/api/auth/mistral-key` | Remove the Mistral key |
+| GET | `/api/auth/gemini-key` | Is a Gemini key configured? |
+| PUT | `/api/auth/gemini-key` | Save a Gemini key (verified first) |
+| DELETE | `/api/auth/gemini-key` | Remove the Gemini key |
 
 ### Events
 

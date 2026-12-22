@@ -2,7 +2,8 @@
  * Standalone FAQ seeder.
  * Usage: node seed.js
  *
- * Requires MONGO_URI and MISTRAL_API_KEY in the environment (.env).
+ * Requires MONGO_URI and MISTRAL_API_KEY in your shell (a one-off operator
+ * script; the running API never uses a shared key).
  */
 require('dotenv').config();
 const mongoose = require('mongoose');
@@ -37,7 +38,13 @@ const faqs = [
 
 async function seed() {
   if (!MONGO_URI) {
-    console.error('❌ MONGO_URI is not set.');
+    console.error('MONGO_URI is not set.');
+    process.exit(1);
+  }
+
+  const apiKey = process.env.MISTRAL_API_KEY;
+  if (!apiKey) {
+    console.error('MISTRAL_API_KEY is required for this one-off script. Export your own key first.');
     process.exit(1);
   }
 
@@ -47,7 +54,7 @@ async function seed() {
   await Faq.deleteMany({ guildId });
 
   for (const item of faqs) {
-    const embedding = await getEmbedding(item.question);
+    const embedding = await getEmbedding(item.question, { apiKey });
     await Faq.create({
       guildId,
       question: item.question,

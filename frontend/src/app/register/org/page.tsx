@@ -19,12 +19,13 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { readOnboarding, type OnboardingPayload } from "@/lib/onboarding";
 import MistralKeyStep from "@/components/MistralKeyStep";
+import GeminiKeyStep from "@/components/GeminiKeyStep";
 import AuthShell from "@/components/auth/AuthShell";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { cn } from "@/lib/utils";
 
-type Step = "account" | "mistral";
+type Step = "account" | "mistral" | "gemini";
 
 export default function RegisterOrgPage() {
   const [orgName, setOrgName] = useState("");
@@ -88,44 +89,75 @@ export default function RegisterOrgPage() {
 
   return (
     <AuthShell
-      title={step === "account" ? "Create your organization" : "Connect your AI"}
+      title={
+        step === "account"
+          ? "Create your organization"
+          : step === "mistral"
+            ? "Connect your AI"
+            : "Add a free Gemini key"
+      }
       subtitle={
         step === "account"
           ? "Set up your organization to start managing events and an autonomous support agent."
-          : "One last step and your AI assistant is ready. You can also skip and add a key later from Settings."
+          : step === "mistral"
+            ? "Mistral powers matching and answers. You can also skip and add a key later from Settings."
+            : "(Recommended — it's free.) Gemini turns your event description into starter FAQs. You can skip this and add it later."
       }
-      wide={step === "mistral"}
+      wide={step !== "account"}
     >
       {/* Progress indicator */}
       <div className="mb-5 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
         <span
           className={cn(
             "flex items-center gap-1.5",
-            step === "mistral" ? "text-emerald-400" : "text-indigo-300"
+            step === "account" ? "text-indigo-300" : "text-emerald-400"
           )}
         >
           <span
             className={cn(
               "h-1.5 w-1.5 rounded-full",
-              step === "mistral" ? "bg-emerald-400" : "bg-indigo-400"
+              step === "account" ? "bg-indigo-400" : "bg-emerald-400"
             )}
           />
           Account
         </span>
-        <span className="h-px w-8 bg-white/[0.12]" />
+        <span className="h-px w-6 bg-white/[0.12]" />
         <span
           className={cn(
             "flex items-center gap-1.5",
-            step === "mistral" ? "text-indigo-300" : "text-zinc-600"
+            step === "mistral"
+              ? "text-indigo-300"
+              : step === "gemini"
+                ? "text-emerald-400"
+                : "text-zinc-600"
           )}
         >
           <span
             className={cn(
               "h-1.5 w-1.5 rounded-full",
-              step === "mistral" ? "bg-indigo-400" : "bg-zinc-700"
+              step === "mistral"
+                ? "bg-indigo-400"
+                : step === "gemini"
+                  ? "bg-emerald-400"
+                  : "bg-zinc-700"
             )}
           />
-          AI key
+          Mistral
+        </span>
+        <span className="h-px w-6 bg-white/[0.12]" />
+        <span
+          className={cn(
+            "flex items-center gap-1.5",
+            step === "gemini" ? "text-amber-300" : "text-zinc-600"
+          )}
+        >
+          <span
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              step === "gemini" ? "bg-amber-300" : "bg-zinc-700"
+            )}
+          />
+          Gemini
         </span>
       </div>
 
@@ -296,9 +328,20 @@ export default function RegisterOrgPage() {
         <div className="space-y-4">
           <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs text-emerald-300">
             <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            Account created — add your Mistral key to activate the agent.
+            Account created - add your Mistral key to activate the agent.
           </div>
-          <MistralKeyStep onDone={() => router.push("/dashboard/integrations?setup=1")} />
+          <MistralKeyStep onDone={() => setStep("gemini")} />
+        </div>
+      )}
+
+      {/* ---- Step 3: optional Gemini key for starter FAQs ---- */}
+      {step === "gemini" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-xs text-amber-200">
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            Mistral is ready. Gemini is optional — and free.
+          </div>
+          <GeminiKeyStep onDone={() => router.push("/dashboard/integrations?setup=1")} />
         </div>
       )}
 

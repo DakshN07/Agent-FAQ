@@ -3,6 +3,16 @@ const mongoose = require('mongoose');
 const EventSchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String, default: '' },
+  // Raw setup-form facts (date, venue, prizes, etc.). Kept so starter FAQ
+  // generation can use them even when the organizer writes their own
+  // description instead of asking the AI to draft one.
+  details: {
+    date: { type: String, default: '' },
+    time: { type: String, default: '' },
+    venue: { type: String, default: '' },
+    eventType: { type: String, default: '' },
+    goodies: { type: String, default: '' },
+  },
   managerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   // Optional per-event override for the auto-answer threshold. When unset,
   // the effective threshold falls back to the global Settings

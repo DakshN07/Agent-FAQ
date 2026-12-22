@@ -3,7 +3,7 @@ const config = require('../config/env');
 
 /**
  * Symmetric encryption for secrets we store on behalf of the user
- * (currently the bring-your-own Mistral API key).
+ * (bring-your-own Mistral and optional Gemini API keys).
  *
  * AES-256-GCM gives us confidentiality + integrity. The key is derived from
  * JWT_SECRET with scrypt so we never store raw key material ourselves.

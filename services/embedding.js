@@ -1,13 +1,12 @@
 const { MistralAIEmbeddings } = require('@langchain/mistralai');
-const { envKey } = require('./mistralKey');
 const logger = require('../utils/logger');
 
 /**
  * Embedding generation.
  *
  * The key is resolved per call so that a user who brought their own Mistral
- * key gets embeddings billed to their own account. When no key is passed we
- * fall back to the deployment-wide MISTRAL_API_KEY.
+ * key gets embeddings billed to their own account. There is no shared server
+ * fallback: without a user key, embeddings are unavailable.
  *
  * Clients are cached by a SHA-256 of the key: constructing a client is cheap
  * but not free, and we do NOT want the raw key sitting in a Map key that could
@@ -22,7 +21,7 @@ const CACHE_LIMIT = 50;
 const cacheId = (key) => crypto.createHash('sha256').update(key).digest('hex');
 
 function getEmbeddingsClient(apiKey) {
-  const key = apiKey || envKey();
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!key) return null;
 
   const id = cacheId(key);
@@ -42,7 +41,7 @@ function getEmbeddingsClient(apiKey) {
 /**
  * @param {string} text
  * @param {object} [opts]
- * @param {string} [opts.apiKey] per-user Mistral key (falls back to env)
+ * @param {string} [opts.apiKey] the acting user's Mistral key
  * @returns {Promise<number[]|null>} the vector, or null if unavailable
  */
 async function getEmbedding(text, { apiKey } = {}) {

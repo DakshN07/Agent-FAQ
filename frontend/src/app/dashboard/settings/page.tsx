@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { api, getStoredUser } from "@/lib/api";
 import MistralKeyStep from "@/components/MistralKeyStep";
+import GeminiKeyStep from "@/components/GeminiKeyStep";
 import { DashboardPage, PageHeader, SectionLabel, inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { SpotlightCard, MagneticButton } from "@/components/ui/MotionPrimitives";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -30,7 +31,7 @@ const TABS: { id: Tab; icon: React.ComponentType<{ className?: string; strokeWid
   { id: "General", icon: SettingsIcon, hint: "Workspace & AI tuning" },
   { id: "Notifications", icon: Bell, hint: "Alert destinations" },
   { id: "Security", icon: Shield, hint: "Password & sessions" },
-  { id: "API Keys", icon: Key, hint: "Bring your own Mistral key" },
+  { id: "API Keys", icon: Key, hint: "Mistral + optional Gemini" },
 ];
 
 export default function SettingsPage() {
@@ -646,12 +647,18 @@ export default function SettingsPage() {
                   <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-400">
                     Agent-FAQ needs a Mistral API key to understand and match questions. Bring your
                     own key so usage is billed to your account, not the server operator&apos;s.
+                    There is no shared server key. Gemini is optional, free, and writes starter FAQs
+                    from your event description.
                   </p>
                 </div>
               </div>
 
               <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-4 sm:p-5">
                 <MistralKeyStep skippable={false} />
+              </div>
+
+              <div className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-500/[0.03] p-4 sm:p-5">
+                <GeminiKeyStep skippable={false} />
               </div>
 
               <div className="mt-5 border-t border-white/[0.06] pt-4">

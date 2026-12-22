@@ -17,12 +17,6 @@ import { api } from "@/lib/api";
 
 const MISTRAL_KEYS_URL = "https://console.mistral.ai/api-keys";
 
-export type MistralKeyStatus = {
-  configured: boolean;
-  source: "user" | "env" | "none";
-  verifiedAt: string | null;
-};
-
 type Props = {
   /** Called when the step is finished and the user chooses to continue. */
   onDone?: () => void;
@@ -33,7 +27,6 @@ type Props = {
 export function MistralKeyStep({ onDone, skippable = true }: Props) {
   const [apiKey, setApiKey] = useState("");
   const [reveal, setReveal] = useState(false);
-  const [status, setStatus] = useState<MistralKeyStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,13 +39,10 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
       .getMistralKeyStatus()
       .then((s) => {
         if (cancelled) return;
-        setStatus(s);
         if (s.configured) setSaved(true);
       })
       .catch(() => {
-        // A failed status check isn't fatal — the user can still add a key.
-        if (cancelled) return;
-        setStatus({ configured: false, source: "none", verifiedAt: null });
+        // A failed status check isn't fatal - the user can still add a key.
       })
       .finally(() => {
         if (!cancelled) setChecking(false);
@@ -75,7 +65,6 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
     setSaving(true);
     try {
       await api.saveMistralKey(trimmed);
-      setStatus({ configured: true, source: "user", verifiedAt: new Date().toISOString() });
       setSaved(true);
       setApiKey("");
       setReveal(false);
@@ -91,7 +80,6 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
     setSaving(true);
     try {
       await api.removeMistralKey();
-      setStatus((prev) => ({ ...(prev as MistralKeyStatus), configured: false, source: "none", verifiedAt: null }));
       setSaved(false);
     } catch (err: any) {
       setError(err?.message || "Could not remove that key.");
@@ -99,32 +87,6 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
       setSaving(false);
     }
   };
-
-  // Server-provided key (shared deployment key) — nothing for the user to do.
-  if (!checking && status?.source === "env" && status.configured) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-          <Check className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-emerald-300">AI is already enabled</p>
-            <p className="text-xs text-emerald-400/80 mt-1">
-              This deployment provides a shared Mistral key, so you can skip this step.
-            </p>
-          </div>
-        </div>
-        {onDone && (
-          <button
-            type="button"
-            onClick={onDone}
-            className="w-full bg-white text-black font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-200 transition-colors cursor-pointer"
-          >
-            Continue
-          </button>
-        )}
-      </div>
-    );
-  }
 
   // The user already saved their own key.
   if (saved) {
@@ -169,7 +131,7 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
       <div className="space-y-2">
         <h3 className="text-lg font-semibold flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-purple-400" />
-          Step 2 of 2 &mdash; Connect your AI
+          Mistral &mdash; matching &amp; answers
         </h3>
         <p className="text-xs text-gray-400 leading-relaxed">
           Agent-FAQ uses <span className="text-gray-300">Mistral AI</span> to understand questions and
@@ -237,7 +199,8 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
         <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
         <span>
           Your key is encrypted with AES-256-GCM before it is stored, and is never sent back to the
-          browser. It is only used to call Mistral on your behalf.
+          browser. It is only used to call Mistral on your behalf. There is no shared server key, so
+          your usage is billed only to this key.
         </span>
       </div>
 

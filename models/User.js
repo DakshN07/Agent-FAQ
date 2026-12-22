@@ -32,6 +32,20 @@ const UserSchema = new mongoose.Schema({
   // Set when the key last passed a live verification against Mistral.
   mistralKeyVerifiedAt: { type: Date, default: null },
 
+  // Optional bring-your-own Google Gemini key, used only for turning an event
+  // description into starter FAQs. Stored exactly like the Mistral key:
+  // encrypted at rest and hidden from every ordinary query.
+  geminiApiKey: {
+    type: {
+      ciphertext: { type: String },
+      iv: { type: String },
+      tag: { type: String },
+    },
+    default: null,
+    select: false,
+  },
+  geminiKeyVerifiedAt: { type: Date, default: null },
+
   createdAt: { type: Date, default: Date.now },
 });
 

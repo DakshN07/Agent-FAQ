@@ -33,7 +33,7 @@ const STEPS = [
   {
     icon: Sparkles,
     title: "Starter FAQs seeded",
-    desc: "Common attendee questions are written and embedded for semantic search.",
+    desc: "With a free Gemini key, common attendee questions are written from your description and embedded for semantic search.",
   },
   {
     icon: Radio,
@@ -109,7 +109,7 @@ export default function CreateEventPage() {
       <PageHeader
         eyebrow="Workspaces · new event"
         title="Create an event"
-        description="Set up an event context. The AI assistant auto-generates a starter FAQ set after you save (using Mistral/Gemini when configured)."
+        description="Set up an event context. With a free Gemini key, the AI turns your description into a starter FAQ set after you save. (Recommended — it's free, and your wallet will thank you.)"
       />
 
       {saveError && (
@@ -280,8 +280,15 @@ export default function CreateEventPage() {
                   className={cn(inputClass, "min-h-[110px] resize-y py-2.5 leading-relaxed")}
                 />
                 <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
-                  This description becomes the context the AI uses when generating starter FAQs and
-                  answering attendee questions.
+                  This description becomes the context the AI uses when generating starter FAQs.
+                  (Recommended: add a free Gemini key in{" "}
+                  <Link
+                    href="/dashboard/settings"
+                    className="text-amber-300 underline decoration-amber-400/40 underline-offset-2 hover:text-amber-200"
+                  >
+                    Settings → API Keys
+                  </Link>{" "}
+                  — it writes the FAQs from this description. Your wallet will high-five you.)
                 </p>
               </div>
             </div>

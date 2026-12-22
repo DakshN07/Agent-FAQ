@@ -57,7 +57,7 @@ router.get('/ask', authenticate, async (req, res, next) => {
     if (!mistralApiKey) {
       return res.status(503).json({
         error:
-          'No Mistral API key is configured. Add yours in Settings, or set MISTRAL_API_KEY on the server.',
+          'No Mistral API key is configured. Add your own key in Settings -> API Keys.',
         code: 'MISTRAL_KEY_MISSING',
       });
     }

@@ -8,6 +8,7 @@ const { generateOnboardingFAQs, generateEventDescription } = require('../service
 const { getEmbedding } = require('../services/embedding');
 const { syncFaqVector } = require('../services/vectorStore');
 const { resolveMistralKey } = require('../services/mistralKey');
+const { resolveGeminiKey } = require('../services/geminiKey');
 const logger = require('../utils/logger');
 
 // Generate unique invite code helper
@@ -33,10 +34,20 @@ const seedStarterFAQs = async (eventId, userId) => {
     const event = await Event.findById(eventId);
     if (!event) return;
 
-    const prompts = await generateOnboardingFAQs(event);
-    if (!prompts?.length) return;
+    // Gemini writes the questions; Mistral turns them into searchable vectors.
+    // Either key may come from the event owner or the deployment fallback.
+    const [{ key: mistralApiKey }, { key: geminiApiKey }] = await Promise.all([
+        resolveMistralKey({ userId }),
+        resolveGeminiKey({ userId }),
+    ]);
 
-    const { key: mistralApiKey } = await resolveMistralKey({ userId });
+    const prompts = await generateOnboardingFAQs(event, {
+        apiKey: geminiApiKey || undefined,
+    });
+    if (!prompts?.length) {
+        logger.info(`[events] No starter FAQs generated for ${eventId} (Gemini key missing or no usable event facts).`);
+        return;
+    }
 
     await Promise.all(
         prompts.map(async (p) => {
@@ -64,19 +75,45 @@ router.post('/', authenticate, async (req, res) => {
         const { name, faqThreshold, instagramHandle, websiteUrl, contactNumber, appointmentLink, useAIIntro, details } = req.body;
         const inviteCode = await generateInviteCode();
 
-        let finalDescription = req.body.description || '';
+        const rawDescription = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+        let finalDescription = rawDescription;
 
-        // AI enrichment is opt-in and best-effort. Without GEMINI_API_KEY (or if
-        // the call fails) services/ai.js falls back to the user's own text, so
-        // event creation is never blocked by an optional step.
-        if (useAIIntro && details) {
-            // Include name in details for the AI prompt
-            finalDescription = await generateEventDescription({ ...details, name });
+        // Resolve Gemini before drafting the intro so the user's own free key is
+        // used when they supplied one. A missing key is fine - the fallback
+        // description is built from the setup form.
+        const { key: geminiApiKey } = await resolveGeminiKey({ userId: req.user.id }).catch(() => ({
+            key: null,
+        }));
+
+        // Only draft a description when the organizer left it blank. Previously
+        // this always overwrote a hand-written description, which also meant
+        // starter FAQs were generated from the wrong text.
+        if (useAIIntro && details && !finalDescription) {
+            finalDescription = await generateEventDescription(
+                { ...details, name },
+                { apiKey: geminiApiKey || undefined }
+            );
         }
+
+        // Keep the raw setup facts too: starter FAQ generation can use them
+        // alongside a hand-written description.
+        const eventDetails = {
+            date: typeof details?.date === 'string' ? details.date : '',
+            time: typeof details?.time === 'string' ? details.time : '',
+            venue: typeof details?.venue === 'string' ? details.venue : '',
+            eventType:
+                typeof details?.eventType === 'string'
+                    ? details.eventType
+                    : typeof details?.event_type === 'string'
+                        ? details.event_type
+                        : '',
+            goodies: typeof details?.goodies === 'string' ? details.goodies : '',
+        };
 
         const newEvent = new Event({
             name,
             description: finalDescription,
+            details: eventDetails,
             managerId: req.user.id,
             faqThreshold,
             instagramHandle,

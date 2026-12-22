@@ -44,8 +44,12 @@ const GUIDES: Record<
         imageAlt: "Discord permissions screen showing the Authorize button",
       },
       {
+        title: "Check channel access",
+        body: "Open the channel where the bot should answer. Make sure Agent-FAQ can View Channel, Send Messages and Read Message History. For a private channel, add the bot under Edit Channel -> Permissions.",
+      },
+      {
         title: "Test it in Discord",
-        body: "You'll land back here as Connected. Send a question in any channel (or pick specific channels) — the reply is posted in that same channel, on Discord only.",
+        body: "Send a question in that channel. The reply is posted in the same channel, on Discord only. If the bot ignores normal messages, the server operator must enable Message Content Intent in the Discord Developer Portal -> Bot -> Privileged Gateway Intents.",
       },
     ],
   },
@@ -69,10 +73,22 @@ const GUIDES: Record<
         body: "Click Connect on the Telegram card, paste the token and verify. We check it with Telegram before saving it.",
       },
       {
-        title: "Start chatting",
-        body: "Open your new bot (or add it to a group) and send a question. The reply comes back in that same Telegram chat only.",
+        title: "Create your FAQ group",
+        body: "Create a Telegram group for attendee questions (or use an existing one). Open the group, tap Add Members, search for your bot's @username, and add it.",
+      },
+      {
+        title: "Turn off privacy mode",
+        body: "Open @BotFather, send /setprivacy, choose your bot, and tap Disable. This is what lets the bot read normal group messages instead of only commands and @mentions.",
+      },
+      {
+        title: "Re-add the bot (or make it admin)",
+        body: "Telegram applies the privacy change when the bot rejoins. Remove the bot from the group and add it again. Or promote it: Group Info -> Administrators -> Add Admin -> select your bot. Admin bots receive every message.",
+      },
+      {
+        title: "Test it in the group",
+        body: "Send a question in the group without @mentioning the bot. The reply should appear in that same group. If it only answers mentions, privacy mode is still on or the bot is not an admin - repeat the previous two steps.",
         image: "/setup/telegram-chat.png",
-        imageAlt: "Telegram chat with the connected bot answering a question",
+        imageAlt: "Telegram group chat with the connected bot answering a question",
       },
     ],
   },
