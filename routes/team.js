@@ -35,50 +35,99 @@ router.get('/', async (req, res) => {
     }
 });
 
-const { sendTeamInvite } = require('../services/emailService');
+const logger = require('../utils/logger');
+const { sendTeamInvite, publicEmailFailure } = require('../services/emailService');
+
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const emailLookup = (email) => ({ $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') });
 
 // POST invite/add team member
 router.post('/invite', async (req, res) => {
-    try {
-        const { email, role, platformAccess } = req.body;
-        const orgName = req.event.name || "Agent-FAQ Organization"; // fallback name
-
-        // Check if member already exists
-        let member = await EventMember.findOne({ eventId: req.params.eventId, email });
-        
-        if (member) {
-            if (member.status === 'Active') {
-                return res.status(400).json({ error: 'User is already an active team member' });
-            }
-            // If pending or removed, update status to pending and re-send invite
-            member.status = 'Pending';
-            member.role = role || member.role;
-            member.platformAccess = platformAccess || member.platformAccess;
-            await member.save();
-        } else {
-            // Find if user already has an account to link it immediately, otherwise wait for signup
-            const user = await User.findOne({ email });
-            member = new EventMember({
-                eventId: req.params.eventId,
-                userId: user ? user._id : null,
-                email: email,
-                role: role || 'agent',
-                status: 'Pending',
-                platformAccess: platformAccess || []
-            });
-            await member.save();
-        }
-
-        // Send email
-        const emailResult = await sendTeamInvite(email, orgName, req.params.eventId);
-        if (!emailResult.success) {
-            console.error("Failed to send invite email:", emailResult.error);
-        }
-
-        res.status(201).json({ message: 'Invitation sent successfully', member });
-    } catch (error) {
-        res.status(500).json({ error: error.message });
+  try {
+    const email = normalizeEmail(req.body.email);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter a valid email address to send the invitation.' });
     }
+
+    const requestedRole = String(req.body.role || 'agent').toLowerCase();
+    if (!['admin', 'agent'].includes(requestedRole)) {
+      return res.status(400).json({ error: 'Role must be either admin or agent.' });
+    }
+
+    const orgName = req.event.name || 'Agent-FAQ workspace';
+    const platformAccess = Array.isArray(req.body.platformAccess)
+      ? req.body.platformAccess.filter((item) => typeof item === 'string').slice(0, 10)
+      : undefined;
+
+    // Existing accounts are linked immediately; new invitees are linked when
+    // they accept the signed invitation.
+    const existingUser = await User.findOne({ email: emailLookup(email) }).select('_id');
+    let member = await EventMember.findOne({
+      eventId: req.params.eventId,
+      email: emailLookup(email),
+    });
+
+    if (member) {
+      if (member.status === 'Active') {
+        return res.status(400).json({ error: 'User is already an active team member' });
+      }
+      // If pending or removed, update status to pending and re-send the invite.
+      member.status = 'Pending';
+      member.email = email;
+      member.role = requestedRole;
+      if (platformAccess !== undefined) member.platformAccess = platformAccess;
+      if (existingUser && !member.userId) member.userId = existingUser._id;
+      await member.save();
+    } else {
+      member = new EventMember({
+        eventId: req.params.eventId,
+        userId: existingUser ? existingUser._id : null,
+        email,
+        role: requestedRole,
+        status: 'Pending',
+        platformAccess: platformAccess || [],
+      });
+      await member.save();
+    }
+
+    const inviter = await User.findById(req.user.id).select('username email');
+    const emailResult = await sendTeamInvite({
+      to: email,
+      orgName,
+      eventId: req.params.eventId,
+      role: requestedRole,
+      inviterName: inviter?.username || 'A teammate',
+      inviterEmail: inviter?.email || '',
+      hasAccount: Boolean(existingUser),
+    });
+
+    const memberPayload = typeof member.toObject === 'function' ? member.toObject() : member;
+
+    if (!emailResult.ok) {
+      logger.warn(
+        `[team] Invite for ${email} created but email was not sent (${emailResult.code}) for event ${req.params.eventId}`
+      );
+      // Keep the pending member so the inviter can safely retry or share the
+      // signed link directly, but never claim the email was delivered.
+      return res.status(201).json({
+        message: 'Invitation created, but the email could not be sent.',
+        emailSent: false,
+        emailError: publicEmailFailure(emailResult),
+        inviteLink: emailResult.inviteLink,
+        member: memberPayload,
+      });
+    }
+
+    res.status(201).json({
+      message: 'Invitation sent successfully',
+      emailSent: true,
+      member: memberPayload,
+    });
+  } catch (error) {
+    logger.error(`[team] invite failed: ${error.message}`);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // PUT update team member access/role

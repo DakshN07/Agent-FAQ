@@ -133,7 +133,9 @@ Everything else already has a working default. The full list, with what each one
 | `JWT_SECRET` | **yes** | Signs your login sessions. Use a long random string. |
 | `PORT` | no | Which port the API listens on. Defaults to `4000`. |
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
-| `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links and emails. |
+| `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links, password reset links and emails. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | for email delivery | Sends team invite and password reset emails through Resend's HTTPS API. Recommended for Render. Without them, invites fall back to a copyable signed link and password reset reports that email is not configured. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Alternative SMTP delivery via nodemailer, used only when `RESEND_API_KEY` is empty. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
 | AI keys | n/a | **No server-wide AI keys.** Every user adds their own Mistral key (required) and optional free Gemini key in Settings → API Keys. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
@@ -142,6 +144,17 @@ Everything else already has a working default. The full list, with what each one
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | no | Not needed right now — Slack is **coming soon** (backend support is kept in the repo). |
 
 The server refuses to start if `MONGO_URI` or `JWT_SECRET` is missing, and will refuse a known placeholder `JWT_SECRET` in production.
+
+### Email delivery for team invites and password resets
+
+Team invitations and "Forgot password?" emails need one email provider:
+
+- **Recommended: Resend (HTTPS, works on Render).** Create a key at [resend.com](https://resend.com), verify your sending domain, then set `RESEND_API_KEY` and `EMAIL_FROM` (for example `Agent-FAQ <noreply@yourdomain.com>`).
+- **Alternative: SMTP.** Set `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. SMTP is only used when `RESEND_API_KEY` is empty.
+
+Invitations are sent through Agent-FAQ's verified sender with the inviter's name in the From label and `Reply-To` set to the inviter's account email. Mail providers require sender-domain verification, so the raw From address cannot literally be an arbitrary teammate's personal email address; clicking Reply still goes straight to them.
+
+If email is not configured or delivery fails, the Team page still keeps the pending invitation and shows an amber notice with a **copyable signed invite link** instead of falsely claiming the email was sent. Password reset links are single-use, expire after 30 minutes, are stored only as hashes, and resetting a password revokes every existing session.
 
 ---
 
@@ -553,8 +566,11 @@ DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
 
 # No AI keys here on purpose. Every user brings their own Mistral/Gemini key.
 SENTRY_DSN=<error tracking>
-# Email invites (optional)
-SMTP_HOST= SMTP_PORT= SMTP_USER= SMTP_PASS= SMTP_FROM=
+# Email delivery - choose Resend (recommended on Render) or SMTP
+RESEND_API_KEY=<Resend API key>
+EMAIL_FROM=Agent-FAQ <noreply@your-verified-domain.com>
+# Alternative SMTP (only used when RESEND_API_KEY is empty)
+# SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= SMTP_FROM=
 ```
 
 The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com`
@@ -646,6 +662,9 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 | GET | `/api/auth/me` | Current user |
 | PUT | `/api/auth/password` | Change password |
 | POST | `/api/auth/accept-invite` | Join a team |
+| POST | `/api/auth/accept-invite-existing` | Signed-in account accepts a team invite |
+| POST | `/api/auth/forgot-password` | Email a single-use password reset link |
+| POST | `/api/auth/reset-password` | Set a new password using the reset link |
 | GET | `/api/auth/mistral-key` | Is a Mistral key configured? |
 | PUT | `/api/auth/mistral-key` | Save a Mistral key (verified first) |
 | DELETE | `/api/auth/mistral-key` | Remove the Mistral key |

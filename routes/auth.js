@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Event = require('../models/Event');
@@ -13,10 +14,19 @@ const validate = require('../middleware/validate');
 const authValidation = require('../validations/auth.validation');
 const redisClient = require('../libs/redis');
 const tokenService = require('../services/tokenService');
+const { sendPasswordReset, isEmailConfigured } = require('../services/emailService');
 
 // Brute-force protection specifically for credential endpoints.
 const loginLimiter = createAuthLimiter({ max: 10 });
 const passwordLimiter = createAuthLimiter({ max: 5, message: 'Too many password attempts. Please try again in 15 minutes.' });
+const forgotPasswordLimiter = createAuthLimiter({ max: 5, message: 'Too many password reset requests. Please try again in 15 minutes.' });
+const resetPasswordLimiter = createAuthLimiter({ max: 10, message: 'Too many password reset attempts. Please try again in 15 minutes.' });
+
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const emailLookup = (email) => ({ $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') });
+const hashResetToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 // GET /api/auth/me
 router.get('/me', authenticate, async (req, res) => {
@@ -225,6 +235,109 @@ router.post('/login', loginLimiter, validate(authValidation.login), async (req, 
   }
 });
 
+// POST /api/auth/forgot-password
+// Always returns a generic success for unknown emails so the endpoint cannot
+// be used to enumerate accounts. Operational email failures are reported
+// because the user needs to know the email did not leave the server.
+router.post(
+  '/forgot-password',
+  forgotPasswordLimiter,
+  validate(authValidation.forgotPassword),
+  async (req, res) => {
+    try {
+      if (!isEmailConfigured()) {
+        return res.status(503).json({
+          error: 'Password reset emails are not configured yet. Please contact your workspace admin.',
+        });
+      }
+
+      const email = normalizeEmail(req.body.email);
+      const user = await User.findOne({ email: emailLookup(email) }).select(
+        '+passwordResetTokenHash +passwordResetExpiresAt'
+      );
+
+      if (user) {
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        user.passwordResetTokenHash = hashResetToken(resetToken);
+        user.passwordResetExpiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+        await user.save();
+
+        const baseUrl = (config.frontendUrl || '').replace(/\/+$/, '');
+        const resetLink = `${baseUrl}/reset-password?token=${encodeURIComponent(resetToken)}`;
+        const sent = await sendPasswordReset({
+          to: user.email,
+          name: user.username,
+          resetLink,
+        });
+
+        if (!sent.ok) {
+          // Do not leave a live reset token behind when delivery failed.
+          user.passwordResetTokenHash = null;
+          user.passwordResetExpiresAt = null;
+          await user.save();
+
+          return res.status(502).json({
+            error:
+              sent.code === 'EMAIL_NOT_CONFIGURED'
+                ? 'Email delivery is not configured yet. Please contact your workspace admin.'
+                : 'We could not send the reset email right now. Please try again in a moment.',
+          });
+        }
+      }
+
+      res.json({
+        message: 'If an account exists for that email, a password reset link is on its way.',
+      });
+    } catch (error) {
+      logger.error(`[auth] forgot-password failed: ${error.message}`);
+      res.status(500).json({ error: 'Could not process the password reset request. Please try again.' });
+    }
+  }
+);
+
+// POST /api/auth/reset-password
+router.post(
+  '/reset-password',
+  resetPasswordLimiter,
+  validate(authValidation.resetPassword),
+  async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      const tokenHash = hashResetToken(token);
+
+      const user = await User.findOne({
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { $gt: new Date() },
+      }).select('+passwordResetTokenHash +passwordResetExpiresAt');
+
+      if (!user) {
+        return res.status(400).json({
+          error: 'This reset link is invalid or has expired. Please request a new one.',
+        });
+      }
+
+      user.password = password;
+      user.passwordResetTokenHash = null;
+      user.passwordResetExpiresAt = null;
+      await user.save();
+
+      // The password is already updated at this point; a session-store hiccup
+      // should not make the user think the reset failed and retry a dead link.
+      try {
+        await tokenService.revokeAllUserSessions(user._id);
+      } catch (revokeError) {
+        logger.error(`[auth] reset-password could not revoke sessions: ${revokeError.message}`);
+      }
+      tokenService.clearRefreshCookie(res);
+
+      res.json({ message: 'Password reset successfully. You can now sign in with your new password.' });
+    } catch (error) {
+      logger.error(`[auth] reset-password failed: ${error.message}`);
+      res.status(500).json({ error: 'Could not reset your password. Please try again.' });
+    }
+  }
+);
+
 // POST /api/auth/accept-invite
 router.post('/accept-invite', validate(authValidation.acceptInvite), async (req, res) => {
   try {
@@ -238,41 +351,141 @@ router.post('/accept-invite', validate(authValidation.acceptInvite), async (req,
       return res.status(400).json({ error: 'Invalid or expired invitation token' });
     }
 
-    const { email, eventId } = payload;
+    const { eventId } = payload;
+    const email = normalizeEmail(payload.email);
     if (!email || !eventId) {
       return res.status(400).json({ error: 'Invitation token is malformed' });
     }
 
     // Look up the pending invite
     const EventMember = require('../models/EventMember');
-    const member = await EventMember.findOne({ eventId, email, status: 'Pending' });
+    const member = await EventMember.findOne({
+      eventId,
+      email: emailLookup(email),
+      status: 'Pending',
+    });
     if (!member) {
       return res.status(400).json({ error: 'No pending invitation found for this email' });
     }
 
     // Reject if email is already registered (must not silently overwrite an account)
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne({ email: emailLookup(email) });
     if (existingUser) {
-      return res.status(409).json({ error: 'An account already exists for this email. Please sign in instead.' });
+      return res.status(409).json({
+        error: 'An account already exists for this email. Sign in to accept this invitation.',
+      });
     }
 
     const user = new User({ username: name || email.split('@')[0], email, password });
     await user.save();
 
     member.userId = user._id;
+    member.email = email;
     member.status = 'Active';
     await member.save();
 
     const { accessToken, refreshToken } = await tokenService.issueSession(user);
     tokenService.setRefreshCookie(res, refreshToken);
 
-    res.status(201).json({ token: accessToken, user: { id: user._id, username: user.username, email: user.email } });
+    res.status(201).json({
+      token: accessToken,
+      eventId: member.eventId,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        org: user.organizationName || '',
+      },
+    });
   } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        error: 'That name is already in use. Try a different full name to finish your account.',
+      });
+    }
     res.status(500).json({ error: error.message });
   }
 });
 
-// POST /api/auth/refresh — rotate the refresh token into a fresh access token
+// POST /api/auth/accept-invite-existing
+// Existing accounts accept a team invite while signed in; the token's email
+// must match the authenticated account so invite links cannot be hijacked.
+router.post(
+  '/accept-invite-existing',
+  authenticate,
+  validate(authValidation.acceptInviteExisting),
+  async (req, res) => {
+    try {
+      let payload;
+      try {
+        payload = jwt.verify(req.body.token, JWT_SECRET);
+      } catch {
+        return res.status(400).json({ error: 'Invalid or expired invitation token' });
+      }
+
+      const { eventId } = payload;
+      const email = normalizeEmail(payload.email);
+      if (!email || !eventId) {
+        return res.status(400).json({ error: 'Invitation token is malformed' });
+      }
+
+      const EventMember = require('../models/EventMember');
+      let member = await EventMember.findOne({
+        eventId,
+        email: emailLookup(email),
+        status: 'Pending',
+      });
+
+      if (!member) {
+        const alreadyActive = await EventMember.findOne({
+          eventId,
+          email: emailLookup(email),
+          status: 'Active',
+        });
+        if (alreadyActive) {
+          return res.json({
+            message: 'You are already a member of this workspace.',
+            eventId: alreadyActive.eventId,
+          });
+        }
+        return res.status(400).json({ error: 'No pending invitation found for this email' });
+      }
+
+      const user = await User.findById(req.user.id);
+      if (!user) {
+        return res.status(401).json({ error: 'Account not found. Please sign in again.' });
+      }
+
+      if (normalizeEmail(user.email) !== email) {
+        return res.status(403).json({
+          error: `This invitation was sent to ${email}. Sign in with that account to accept it.`,
+        });
+      }
+
+      member.userId = user._id;
+      member.email = email;
+      member.status = 'Active';
+      await member.save();
+
+      res.json({
+        message: `You've joined the workspace.`,
+        eventId: member.eventId,
+        user: {
+          id: user._id,
+          username: user.username,
+          email: user.email,
+          role: user.role,
+          org: user.organizationName || '',
+        },
+      });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+);
+
+// POST /api/auth/refresh - rotate the refresh token into a fresh access token
 router.post('/refresh', validate(authValidation.refresh), async (req, res) => {
   try {
     const refreshToken = tokenService.refreshTokenFromRequest(req);

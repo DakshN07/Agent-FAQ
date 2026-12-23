@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   AlertCircle,
+  CheckCircle,
   Loader2,
   Mail,
   Lock,
@@ -23,15 +24,31 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reset") === "1") {
+      setNotice("Password updated. Sign in with your new password.");
+    } else if (params.get("next")?.startsWith("/")) {
+      setNotice("Sign in to continue to your invitation.");
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setIsLoading(true);
 
     try {
-      await api.login({ email, password });
-      router.push("/dashboard");
+      await api.login({ email: email.trim(), password });
+      const rawNext = new URLSearchParams(window.location.search).get("next");
+      const nextPath =
+        rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+          ? rawNext
+          : "/dashboard";
+      router.push(nextPath);
     } catch (err: any) {
       // Never grant access without a valid backend authentication.
       setError(err?.message || "Login failed. Please check your credentials and try again.");
@@ -46,6 +63,16 @@ export default function LoginPage() {
       subtitle="Sign in to your support workspace. Your session is secured with a rotating refresh cookie."
     >
       <form onSubmit={handleLogin} className="space-y-4">
+        {notice && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-3 text-xs leading-relaxed text-emerald-200"
+          >
+            <CheckCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" strokeWidth={1.5} />
+            <span>{notice}</span>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -83,6 +110,12 @@ export default function LoginPage() {
             <label htmlFor="login-password" className="block text-xs font-medium text-zinc-300">
               Password
             </label>
+            <Link
+              href="/forgot-password"
+              className="text-[11px] font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+            >
+              Forgot password?
+            </Link>
           </div>
           <div className="relative">
             <Lock

@@ -46,6 +46,12 @@ const UserSchema = new mongoose.Schema({
   },
   geminiKeyVerifiedAt: { type: Date, default: null },
 
+  // Password-reset tokens are generated as random opaque strings and stored
+  // only as SHA-256 hashes with a short expiry. `select: false` keeps them out
+  // of ordinary user queries and cached /me payloads.
+  passwordResetTokenHash: { type: String, default: null, select: false },
+  passwordResetExpiresAt: { type: Date, default: null, select: false },
+
   createdAt: { type: Date, default: Date.now },
 });
 

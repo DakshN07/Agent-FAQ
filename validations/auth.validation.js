@@ -37,6 +37,19 @@ const acceptInvite = joi.object({
   password: joi.string().min(8).required(),
 });
 
+const acceptInviteExisting = joi.object({
+  token: joi.string().required(),
+});
+
+const forgotPassword = joi.object({
+  email: joi.string().email().required(),
+});
+
+const resetPassword = joi.object({
+  token: joi.string().min(16).max(512).required(),
+  password: joi.string().min(8).max(128).required(),
+});
+
 const changePassword = joi.object({
   currentPassword: joi.string().required(),
   newPassword: joi.string().min(8).required(),
@@ -51,6 +64,9 @@ module.exports = {
   login,
   updateMe,
   acceptInvite,
+  acceptInviteExisting,
+  forgotPassword,
+  resetPassword,
   changePassword,
   refresh,
 };

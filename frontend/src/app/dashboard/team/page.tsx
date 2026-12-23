@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Link2,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,13 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 
 /** Backend EventMember role enum is ['admin', 'agent']. */
 type RoleOption = "agent" | "admin";
+
+type InviteNotice = {
+  email: string;
+  emailSent: boolean;
+  inviteLink?: string;
+  emailError?: string;
+};
 
 const ROLE_INFO: Record<string, { label: string; tone: "brand" | "success" | "info" | "neutral"; desc: string }> = {
   admin: { label: "Admin", tone: "brand", desc: "Full access including team, billing and integrations" },
@@ -77,8 +85,8 @@ export default function TeamPage() {
   const [inviteRole, setInviteRole] = useState<RoleOption>("agent");
   const [isInviting, setIsInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
-  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState<InviteNotice | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState<"email" | "link" | null>(null);
 
   const loadMembers = useCallback(async () => {
     if (!eventId) {
@@ -137,27 +145,50 @@ export default function TeamPage() {
         platformAccess: ["discord", "slack", "telegram"],
       });
       const newMember = res?.member || res;
-      if (newMember) setTeamMembers((prev) => [...prev, newMember]);
-      setInvitedEmail(inviteEmail);
-      setCopiedInvite(false);
+      if (newMember?._id) {
+        setTeamMembers((prev) => {
+          const exists = prev.some((m) => m._id === newMember._id);
+          return exists
+            ? prev.map((m) => (m._id === newMember._id ? newMember : m))
+            : [...prev, newMember];
+        });
+      }
+      setInviteNotice({
+        email: newMember?.email || inviteEmail.trim(),
+        // Older API responses did not include emailSent; only show the warning
+        // when the server explicitly reports a delivery failure.
+        emailSent: res?.emailSent !== false,
+        inviteLink: res?.inviteLink,
+        emailError: res?.emailError,
+      });
+      setCopiedInvite(null);
       setIsInviteModalOpen(false);
       setInviteEmail("");
     } catch (err: any) {
-      // Never fake a successful invite — surface the real error.
+      // Never fake a successful invite - surface the real error.
       setInviteError(err?.message || "Invite failed. Please try again.");
     } finally {
       setIsInviting(false);
     }
   };
 
-  const copyInviteFromToast = async () => {
-    if (!invitedEmail) return;
+  const copyInviteValue = async (value: string | undefined, kind: "email" | "link") => {
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(invitedEmail);
-      setCopiedInvite(true);
-      window.setTimeout(() => setCopiedInvite(false), 1600);
+      await navigator.clipboard.writeText(value);
+      setCopiedInvite(kind);
+      window.setTimeout(() => {
+        setCopiedInvite((prev) => (prev === kind ? null : prev));
+      }, 1600);
     } catch {
-      /* ignore */
+      // Clipboard API can be blocked (permissions/insecure context). Falling
+      // back to a prompt keeps the invite link recoverable instead of dead.
+      if (typeof window !== "undefined") {
+        window.prompt(
+          kind === "link" ? "Copy this invite link:" : "Copy this email address:",
+          value
+        );
+      }
     }
   };
 
@@ -205,27 +236,73 @@ export default function TeamPage() {
         }
       />
 
-      {invitedEmail && (
+      {inviteNotice && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs text-emerald-200"
+          className={cn(
+            "mb-4 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs",
+            inviteNotice.emailSent
+              ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-200"
+              : "border-amber-500/25 bg-amber-500/[0.07] text-amber-100"
+          )}
         >
-          <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          Invitation sent to <span className="font-mono">{invitedEmail}</span>.
+          {inviteNotice.emailSent ? (
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+          ) : (
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-300" strokeWidth={1.5} />
+          )}
+          <span className="min-w-0 flex-1 leading-relaxed">
+            {inviteNotice.emailSent ? (
+              <>
+                Invitation sent to{" "}
+                <span className="font-mono">{inviteNotice.email}</span>.
+              </>
+            ) : (
+              <>
+                Invitation created for{" "}
+                <span className="font-mono">{inviteNotice.email}</span>, but the email could not
+                be sent.
+                <span className="mt-0.5 block text-[11px] text-amber-200/70">
+                  {inviteNotice.emailError ||
+                    "Copy the invite link and send it directly instead."}
+                </span>
+              </>
+            )}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {!inviteNotice.emailSent && inviteNotice.inviteLink && (
+              <button
+                type="button"
+                onClick={() => copyInviteValue(inviteNotice.inviteLink, "link")}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[10px] text-zinc-200 hover:text-white"
+              >
+                {copiedInvite === "link" ? (
+                  <Check className="h-3 w-3" strokeWidth={2} />
+                ) : (
+                  <Link2 className="h-3 w-3" strokeWidth={1.5} />
+                )}
+                {copiedInvite === "link" ? "Copied link" : "Copy invite link"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => copyInviteValue(inviteNotice.email, "email")}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
+            >
+              {copiedInvite === "email" ? (
+                <Check className="h-3 w-3" strokeWidth={2} />
+              ) : (
+                <Copy className="h-3 w-3" strokeWidth={1.5} />
+              )}
+              {copiedInvite === "email" ? "Copied" : "Copy email"}
+            </button>
+          </div>
           <button
             type="button"
-            onClick={copyInviteFromToast}
-            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 font-mono text-[10px] text-zinc-300 hover:text-white"
-          >
-            {copiedInvite ? <Check className="h-3 w-3" strokeWidth={2} /> : <Copy className="h-3 w-3" strokeWidth={1.5} />}
-            {copiedInvite ? "Copied" : "Copy email"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setInvitedEmail(null)}
+            onClick={() => setInviteNotice(null)}
             aria-label="Dismiss"
-            className="rounded-md p-1 text-emerald-300/70 hover:text-white"
+            className="rounded-md p-1 text-current opacity-60 hover:opacity-100"
           >
             <X className="h-3 w-3" strokeWidth={1.5} />
           </button>
@@ -499,8 +576,11 @@ export default function TeamPage() {
 
                 <div className="flex items-start gap-2 rounded-xl border border-indigo-500/20 bg-indigo-500/[0.05] p-3 text-[11px] leading-relaxed text-indigo-200/80">
                   <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-300" strokeWidth={1.5} />
-                  An invitation email will be sent with a secure link to join this event workspace
-                  and set a password.
+                  <span>
+                    An invitation email is sent from Agent-FAQ in your name, with replies routed to
+                    your account email. They&apos;ll create a password, or sign in if they already
+                    have an account.
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-1">

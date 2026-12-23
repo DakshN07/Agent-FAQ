@@ -21,6 +21,12 @@ const authenticate = (req, res, next) => {
   }
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+    // Only session access tokens identify a user id. Team invitation JWTs are
+    // signed with the same secret, so reject any token without `id` here -
+    // otherwise an invite link could be replayed as a bearer token.
+    if (!decoded || typeof decoded !== 'object' || !decoded.id) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
     req.user = decoded;
     next();
   } catch (err) {

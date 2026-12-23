@@ -43,7 +43,14 @@ services:
         sync: false
       # Slack is coming soon — add SLACK_CLIENT_ID / SLACK_CLIENT_SECRET /
       # SLACK_SIGNING_SECRET only when Slack ships in the UI.
-      # --- Email (team invites) ---
+      # --- Email (team invites + password resets) ---
+      # Resend HTTPS API is recommended because it works on hosts that block
+      # outbound SMTP. Leave RESEND_API_KEY empty to use a copyable invite link
+      # fallback; configure the SMTP_* vars only for the SMTP alternative.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

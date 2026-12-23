@@ -102,6 +102,20 @@ export const setStoredActiveEventId = (eventId: string): void => {
   }
 };
 
+function tokenIsFresh(token: string | null): boolean {
+  if (!token) return false;
+  try {
+    const part = token.split('.')[1];
+    if (!part) return false;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.exp === 'number' && payload.exp * 1000 > Date.now() + 5000;
+  } catch {
+    return false;
+  }
+}
+
 /** Refresh the access token via the httpOnly refresh cookie. Dedupes concurrent calls. */
 async function refreshAccessToken(): Promise<boolean> {
   if (refreshPromise) return refreshPromise;
@@ -134,7 +148,10 @@ const AUTH_ENDPOINTS = [
   '/api/auth/register',
   '/api/auth/refresh',
   '/api/auth/logout',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
   '/api/auth/accept-invite',
+  '/api/auth/accept-invite-existing',
 ];
 
 async function apiRequest<T>(endpoint: string, options: RequestInit = {}, retried = false): Promise<T> {
@@ -210,6 +227,15 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}, retrie
 // --------------------------------------------------------------------------
 export const api = {
   // Auth
+  /**
+   * Restore an in-memory access token from the httpOnly refresh cookie.
+   * Returns false when there is no valid session (never redirects).
+   */
+  async restoreSession() {
+    if (tokenIsFresh(accessToken)) return true;
+    return refreshAccessToken();
+  },
+
   async login(credentials: { email: string; password?: string }) {
     const data = await apiRequest<{ token: string; user: any }>('/api/auth/login', {
       method: 'POST',
@@ -241,13 +267,42 @@ export const api = {
   },
 
   async acceptInvite(inviteData: { token: string; name: string; password: string }) {
-    const data = await apiRequest<{ token: string; user: any }>('/api/auth/accept-invite', {
+    const data = await apiRequest<{ token: string; user: any; eventId?: string }>('/api/auth/accept-invite', {
       method: 'POST',
       body: JSON.stringify(inviteData),
     });
     if (data.token) setToken(data.token);
     if (data.user) setStoredUser(data.user);
+    if (data.eventId) setStoredActiveEventId(data.eventId);
     return data;
+  },
+
+  /** Existing accounts accept an invitation while signed in. */
+  async acceptInviteExisting(token: string) {
+    const data = await apiRequest<{ message: string; eventId?: string; user?: any }>(
+      '/api/auth/accept-invite-existing',
+      {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      }
+    );
+    if (data.user) setStoredUser(data.user);
+    if (data.eventId) setStoredActiveEventId(data.eventId);
+    return data;
+  },
+
+  async forgotPassword(email: string) {
+    return apiRequest<{ message: string }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async resetPassword(resetData: { token: string; password: string }) {
+    return apiRequest<{ message: string }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(resetData),
+    });
   },
 
   async getMe() {
