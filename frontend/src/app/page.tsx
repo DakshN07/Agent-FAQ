@@ -633,10 +633,27 @@ export default function HomePage() {
                   <LogoMark className="h-6 w-6" />
                   <span className="text-xs font-medium text-zinc-400">Agent-FAQ</span>
                 </div>
-                <div className="flex items-center gap-5 text-[11px] text-zinc-600">
-                  <a href="#architecture" className="transition-colors hover:text-zinc-300">Architecture</a>
-                  <a href="#live-pipeline" className="transition-colors hover:text-zinc-300">Pipeline</a>
-                  <a href="#live-preview" className="transition-colors hover:text-zinc-300">Live preview</a>
+                <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[11px] text-zinc-500">
+                  <span>Created with</span>
+                  <span aria-hidden="true" className="text-rose-400">❤️</span>
+                  <span>by</span>
+                  <a
+                    href="https://github.com/DakshN07"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
+                  >
+                    Daksh
+                  </a>
+                  <span>and</span>
+                  <a
+                    href="https://github.com/AyushBurde"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
+                  >
+                    Ayush
+                  </a>
                 </div>
                 <p className="font-mono text-[10px] text-zinc-600">© {new Date().getFullYear()} Agent-FAQ · v2.0</p>
               </div>

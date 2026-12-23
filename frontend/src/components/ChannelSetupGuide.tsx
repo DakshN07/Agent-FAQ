@@ -103,6 +103,7 @@ function SetupImage({ src, alt }: { src: string; alt: string }) {
       src={src}
       alt={alt}
       loading="lazy"
+      decoding="async"
       onError={() => setHidden(true)}
       className="mt-3 w-full max-w-md rounded-xl border border-white/[0.08] bg-black/20"
     />
