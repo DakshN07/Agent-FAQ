@@ -116,7 +116,7 @@ export default function ChannelSetupGuide({
   platform: "discord" | "telegram";
 }) {
   const guide = GUIDES[platform];
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.015]">
