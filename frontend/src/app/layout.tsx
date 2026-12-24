@@ -18,9 +18,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Agent-FAQ | Omnichannel AI Support OS",
+  title: {
+    default: "Agent-FAQ | AI Support for Events",
+    template: "%s | Agent-FAQ",
+  },
+  applicationName: "Agent-FAQ",
   description:
-    "Autonomous AI support agent for Discord and Telegram (Slack and the web coming soon). Grounded in your knowledge base with vector search and LangGraph.",
+    "Autonomous AI support for events on Discord and Telegram. Grounded in your knowledge base with vector search, Gemini, and LangGraph.",
 };
 
 export const viewport: Viewport = {
