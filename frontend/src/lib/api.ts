@@ -587,6 +587,7 @@ export const api = {
       failed: number;
       truncated: boolean;
       faqs: { id: string; question: string }[];
+      embeddingWarning?: string;
       message: string;
     }>(`/api/events/${eventId}/integrations/${platform}/import-faqs`, {
       method: 'POST',

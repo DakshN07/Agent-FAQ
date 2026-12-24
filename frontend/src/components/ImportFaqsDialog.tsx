@@ -30,7 +30,12 @@ export default function ImportFaqsDialog({ eventId, platform, platformName, onCl
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ imported: number; skipped: number; message: string } | null>(null);
+  const [result, setResult] = useState<{
+    imported: number;
+    skipped: number;
+    message: string;
+    embeddingWarning?: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +73,12 @@ export default function ImportFaqsDialog({ eventId, platform, platformName, onCl
     setImporting(true);
     try {
       const res = await api.importFaqs(eventId, platform, Array.from(selected));
-      setResult({ imported: res.imported, skipped: res.skipped, message: res.message });
+      setResult({
+        imported: res.imported,
+        skipped: res.skipped,
+        message: res.message,
+        embeddingWarning: res.embeddingWarning,
+      });
       onImported();
     } catch (e: any) {
       setError(e?.message || "The import failed.");
@@ -123,6 +133,12 @@ export default function ImportFaqsDialog({ eventId, platform, platformName, onCl
               )}
               <span>{result.message}</span>
             </div>
+            {result.embeddingWarning && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{result.embeddingWarning}</span>
+              </div>
+            )}
             {result.skipped > 0 && (
               <p className="text-xs text-muted-foreground">
                 {result.skipped} pinned message{result.skipped === 1 ? "" : "s"} were skipped because they
