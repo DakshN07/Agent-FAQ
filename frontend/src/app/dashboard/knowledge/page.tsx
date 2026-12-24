@@ -37,6 +37,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 import { SpotlightCard } from "@/components/ui/MotionPrimitives";
+import SmartFaqBuilder from "@/components/SmartFaqBuilder";
 
 type Faq = {
   id: string;
@@ -535,7 +536,7 @@ function FaqEditorDrawer({
    ========================================================================== */
 
 export default function KnowledgeBasePage() {
-  const { eventId, ready } = useActiveEvent();
+  const { eventId, events, ready } = useActiveEvent();
 
   const [faqs, setFaqs] = useState<Faq[]>([]);
   const [loading, setLoading] = useState(true);
@@ -596,6 +597,28 @@ export default function KnowledgeBasePage() {
     }
   }, [ready]);
 
+  // Scroll to the Smart FAQ builder when navigated from an event card.
+  useEffect(() => {
+    if (!ready) return;
+    let timer: number | undefined;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("builder") === "1") {
+        timer = window.setTimeout(() => {
+          document
+            .getElementById("smart-faq-builder")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 80);
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [ready]);
+
   const openNew = () => {
     setEditing({ id: "new", q: "", a: "", platforms: [], count: 0 });
     setDrawerOpen(true);
@@ -611,6 +634,17 @@ export default function KnowledgeBasePage() {
     else setFaqs((prev) => prev.map((f) => (f.id === faq.id ? faq : f)));
   };
 
+  const handleFaqsAdded = useCallback((created: any[]) => {
+    const mapped = created
+      .map((faq, index) => normalizeFaq(faq, index))
+      .filter((faq) => faq.q && faq.a);
+    if (mapped.length === 0) return;
+    setFaqs((prev) => {
+      const existingIds = new Set(prev.map((faq) => faq.id));
+      return [...mapped.filter((faq) => !existingIds.has(faq.id)), ...prev];
+    });
+  }, []);
+
   const handleDelete = async (id: string) => {
     setDeletingId(id);
     setActionError(null);
@@ -624,6 +658,11 @@ export default function KnowledgeBasePage() {
       setDeletingId(null);
     }
   };
+
+  const activeEvent = useMemo(
+    () => events.find((event) => event._id === eventId),
+    [events, eventId]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -671,6 +710,14 @@ export default function KnowledgeBasePage() {
             </MagneticButton>
           </>
         }
+      />
+
+      <SmartFaqBuilder
+        key={eventId}
+        eventId={eventId}
+        eventDescription={(activeEvent as any)?.description || ""}
+        existingQuestions={faqs.map((faq) => faq.q)}
+        onFaqsAdded={handleFaqsAdded}
       />
 
       {/* Toolbar */}

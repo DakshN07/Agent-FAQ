@@ -31,8 +31,9 @@ You give it a list of FAQs. It reads each incoming question, figures out the *me
 - **Semantic matching** — a user asking "how do I reset my pwd?" matches an FAQ titled "Password reset". No keyword lists.
 - **Answers from your FAQs only** — if nothing matches closely enough, it says so instead of inventing an answer.
 - **Live inbox** — new questions arrive in the dashboard in real time, and you can reply as a human.
-- **Unanswered questions get collected** — anything the bot can't answer is saved so you know what to write an FAQ for next.
-- **Moderation** — spam and abuse are filtered before your users reach a real person.
+- **Unanswered questions get collected** - anything the bot can't answer is saved so you know what to write an FAQ for next.
+- **Smart FAQ builder** - paste or edit an event paragraph, let Gemini draft FAQs from its facts, review and edit the drafts, then explicitly add the selected ones to the Knowledge Base. The same generator also seeds starter FAQs when an event is created.
+- **Moderation** - spam and abuse are filtered before your users reach a real person.
 
 ---
 
@@ -545,7 +546,7 @@ Almost always `NEXT_PUBLIC_API_URL`. Check `frontend/.env.local` points at the *
 
 ### Creating an event is slow or hangs
 
-Starter FAQ generation calls Gemini with the event manager's saved key. It runs in the background and does not block event creation. If no Gemini key is saved, starter FAQs are skipped (no generic FAQs are invented), the event is still created, and AI stays off until a key is added. Rate-limit/quota failures are logged and surfaced as actionable errors; you can still add FAQs manually and re-embed later.
+Starter FAQ generation calls Gemini with the event manager's saved key. It runs in the background and does not block event creation. If no Gemini key is saved, starter FAQs are skipped (no generic FAQs are invented), the event is still created, and AI stays off until a key is added. Rate-limit/quota failures are logged and surfaced as actionable errors; you can still add FAQs manually and re-embed later. After creation, use **Knowledge Base → Smart FAQ builder** to draft or update FAQs from a new paragraph. Drafting only previews changes until you click **Add to Knowledge Base**, and you can reach the builder from an event card's **Draft FAQs** button.
 
 ---
 
@@ -737,6 +738,7 @@ Web widget routes (`/api/widget/...`) also remain in the backend but are hidden 
 |--------|------|---------|
 | GET | `/api/faqs?eventId=...` | List an event's FAQs |
 | POST | `/api/faqs` | Create a FAQ |
+| POST | `/api/faqs/bulk` | Add several FAQs at once (used by the Smart FAQ builder); skips duplicate questions |
 | PUT | `/api/faqs/:id` | Update a FAQ |
 | DELETE | `/api/faqs/:id` | Delete a FAQ |
 
@@ -754,6 +756,7 @@ Web widget routes (`/api/widget/...`) also remain in the backend but are hidden 
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/ai/ask?question=...&eventId=...` | Ask the assistant |
+| POST | `/api/ai/faq-drafts` | Draft FAQs from an event paragraph with the user's Gemini key (not saved until added) |
 | GET | `/api/analytics?eventId=...` | Usage statistics |
 | GET | `/api/unknown-questions?eventId=...` | Questions the bot couldn't answer |
 | GET | `/api/settings` · PUT `/api/settings` | Read and update settings |

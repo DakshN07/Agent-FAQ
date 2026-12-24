@@ -33,7 +33,7 @@ const STEPS = [
   {
     icon: Sparkles,
     title: "Starter FAQs seeded",
-    desc: "With your Gemini key, common attendee questions are written from your description and embedded for semantic search.",
+    desc: "With your Gemini key, common attendee questions are written from your description and embedded for semantic search. You can add or update FAQs later in the Knowledge Base's Smart FAQ builder.",
   },
   {
     icon: Radio,
@@ -288,8 +288,10 @@ export default function CreateEventPage() {
                   >
                     Settings → API Keys
                   </Link>{" "}
-                  — it writes and embeds the FAQs from this description. You can also add or edit
-                  FAQs manually.)
+                  - it writes and embeds the FAQs from this description. You can also add or edit
+                  FAQs manually, or use the Knowledge Base&apos;s{" "}
+                  <strong className="font-medium text-zinc-300">Smart FAQ builder</strong> after the
+                  event exists to draft or update FAQs from a new paragraph at any time.)
                 </p>
               </div>
             </div>

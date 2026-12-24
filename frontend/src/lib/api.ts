@@ -404,6 +404,28 @@ export const api = {
     });
   },
 
+  /** Adds several FAQs in one request (used by the Smart FAQ builder). */
+  async createFaqsBulk(
+    eventId: string,
+    faqs: { question: string; answer: string; platforms?: string[] }[],
+    platforms?: string[]
+  ) {
+    return apiRequest<{
+      created: number;
+      skipped: number;
+      skippedFaqs: { question: string; reason?: string }[];
+      failed: number;
+      failedFaqs: { question: string; reason?: string }[];
+      truncated: boolean;
+      faqs: any[];
+      embeddingWarning?: string;
+      message: string;
+    }>('/api/faqs/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ eventId, faqs, ...(platforms ? { platforms } : {}) }),
+    });
+  },
+
   async deleteFaq(id: string) {
     return apiRequest<{ message: string }>(`/api/faqs/${id}`, {
       method: 'DELETE',
@@ -613,12 +635,27 @@ export const api = {
     });
   },
 
-  // AI Ask — runs the same LangGraph pipeline as the channel bots
+  // AI Ask - runs the same LangGraph pipeline as the channel bots
   async askAI(question: string, eventId?: string) {
     const params = new URLSearchParams({ question });
     if (eventId) params.set('eventId', eventId);
     return apiRequest<{ answer: string; confidence: number; matched: boolean }>(
       `/api/ai/ask?${params.toString()}`
     );
+  },
+
+  /**
+   * Draft FAQs from an event paragraph using the user's Gemini key. Drafts are
+   * not saved until the user selects them and calls createFaqsBulk.
+   */
+  async generateFaqDrafts(eventId: string, description: string) {
+    return apiRequest<{
+      faqs: { question: string; answer: string; duplicate?: boolean }[];
+      generated: number;
+      message?: string;
+    }>('/api/ai/faq-drafts', {
+      method: 'POST',
+      body: JSON.stringify({ eventId, description }),
+    });
   },
 };

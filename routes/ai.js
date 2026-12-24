@@ -1,11 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const Event = require('../models/Event');
-const { authenticate } = require('../middleware/auth');
+const Faq = require('../models/Faq');
+const { authenticate, authorizeEvent } = require('../middleware/auth');
 const { normalizeThreshold } = require('../utils/threshold');
 const { getSettings } = require('../utils/storage');
 const { resolveGeminiKey } = require('../services/geminiKey');
 const { mapGeminiError, describeGeminiError } = require('../services/gemini');
+const { generateFaqDrafts } = require('../services/ai');
+const { normalizeQuestionKey } = require('../utils/questionKey');
 const logger = require('../utils/logger');
 
 /**
@@ -115,6 +118,119 @@ router.get('/ask', authenticate, async (req, res, next) => {
     }
 
     logger.error(`[ai] Workflow failed: ${describeGeminiError(error)}`, { stack: error.stack });
+    next(error);
+  }
+});
+
+/**
+ * POST /api/ai/faq-drafts
+ * Body: { eventId: string, description?: string }
+ *
+ * Turns an organizer-supplied event paragraph into reviewable FAQ drafts using
+ * the acting user's Gemini key. Nothing is saved here: the admin reviews and
+ * edits the drafts in the dashboard, then explicitly adds the selected ones to
+ * the Knowledge Base via POST /api/faqs/bulk. Existing FAQ questions are passed
+ * to the model to reduce duplicates, and each draft is marked `duplicate` if it
+ * already exists in this event's KB.
+ */
+const MAX_DESCRIPTION_LENGTH = 8000;
+
+function hasStoredEventFacts(event) {
+  const details = event?.details || {};
+  const values = [
+    event?.description,
+    details.date,
+    details.time,
+    details.venue,
+    details.eventType,
+    details.goodies,
+    event?.websiteUrl,
+    event?.instagramHandle,
+    event?.contactNumber,
+    event?.appointmentLink,
+  ];
+  return values.some((value) => typeof value === 'string' && value.trim().length > 0);
+}
+
+router.post('/faq-drafts', authenticate, authorizeEvent(), async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    if (body.description !== undefined && typeof body.description !== 'string') {
+      return res.status(400).json({ error: 'description must be a string' });
+    }
+
+    const submittedDescription =
+      typeof body.description === 'string' ? body.description.trim() : null;
+    const description =
+      submittedDescription !== null
+        ? submittedDescription
+        : typeof req.event.description === 'string'
+          ? req.event.description.trim()
+          : '';
+
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+      return res.status(400).json({
+        error: `description is too long (maximum ${MAX_DESCRIPTION_LENGTH} characters)`,
+      });
+    }
+
+    if (!description && !hasStoredEventFacts(req.event)) {
+      return res.status(400).json({
+        error: 'Add an event paragraph or description before generating FAQs.',
+      });
+    }
+
+    const existingFaqs = await Faq.find({ eventId: req.event._id }).select('question');
+    const existingQuestions = existingFaqs
+      .map((faq) => (typeof faq?.question === 'string' ? faq.question.trim() : ''))
+      .filter(Boolean);
+
+    const { key: geminiApiKey } = await resolveGeminiKey({ userId: req.user.id });
+    if (!geminiApiKey) {
+      return res.status(503).json({
+        error: 'No Gemini API key is configured. Add your own key in Settings -> API Keys.',
+        code: 'GEMINI_KEY_MISSING',
+      });
+    }
+
+    const drafts = await generateFaqDrafts({
+      eventInfo: req.event,
+      description,
+      existingQuestions,
+      apiKey: geminiApiKey,
+      throwOnError: true,
+    });
+
+    const existingKeys = new Set(existingQuestions.map(normalizeQuestionKey));
+    const faqs = drafts.map((draft) => ({
+      question: draft.question,
+      answer: draft.answer,
+      duplicate: existingKeys.has(normalizeQuestionKey(draft.question)),
+    }));
+
+    res.status(200).json({
+      faqs,
+      generated: faqs.length,
+      ...(faqs.length === 0
+        ? {
+            message:
+              'Gemini did not return any usable FAQ drafts. Add more specific facts to the paragraph and try again.',
+          }
+        : {}),
+    });
+  } catch (error) {
+    const mapped = mapGeminiError(error);
+    if (mapped) {
+      logger.error(`[ai] FAQ draft generation failed: ${mapped.code}: ${mapped.message}`);
+      return res.status(mapped.statusCode).json({
+        error: mapped.message,
+        code: mapped.code,
+      });
+    }
+
+    logger.error(`[ai] FAQ draft generation failed: ${describeGeminiError(error)}`, {
+      stack: error.stack,
+    });
     next(error);
   }
 });

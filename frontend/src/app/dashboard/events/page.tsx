@@ -60,6 +60,11 @@ export default function EventsPage() {
     router.push("/dashboard");
   };
 
+  const openFaqBuilder = (id: string) => {
+    setActiveEventId(id);
+    router.push("/dashboard/knowledge?builder=1");
+  };
+
   const formatDate = (value?: string) => {
     if (!value) return "—";
     const d = new Date(value);
@@ -181,7 +186,7 @@ export default function EventsPage() {
                       Created {formatDate(event.createdAt)}
                     </div>
 
-                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
                       <button
                         type="button"
                         onClick={() => openWorkspace(event._id)}
@@ -193,9 +198,20 @@ export default function EventsPage() {
                           strokeWidth={1.5}
                         />
                       </button>
-                      {isActive && (
-                        <span className="font-mono text-[10px] text-indigo-300">current</span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openFaqBuilder(event._id)}
+                          title="Draft FAQs from this event's description"
+                          className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-medium text-zinc-300 transition-colors hover:border-indigo-400/30 hover:bg-indigo-500/[0.08] hover:text-indigo-200"
+                        >
+                          <Sparkles className="h-3 w-3" strokeWidth={1.5} />
+                          Draft FAQs
+                        </button>
+                        {isActive && (
+                          <span className="font-mono text-[10px] text-indigo-300">current</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </SpotlightCard>
