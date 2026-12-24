@@ -1,23 +1,23 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { GEMINI_CHAT_MODEL } = require('../config/ai');
+const { describeGeminiError } = require('./gemini');
 const logger = require('../utils/logger');
 
 /**
- * Optional Gemini helpers.
+ * Gemini helpers for drafting event content.
  *
- * Gemini is used only for the "write starter FAQs from my event description"
- * step. Mistral still does the actual matching and answering. The key can come
- * from the acting user (Settings -> API Keys); there is no shared server key,
- * so the operator never pays for a user's Gemini usage.
+ * Gemini is the sole AI provider in Agent-FAQ: it handles matching, answering,
+ * embeddings, and starter FAQ/description drafting. The key always comes from
+ * the acting user (Settings -> API Keys). There is no shared server key, so
+ * the operator never spends their own tokens on user traffic.
  */
-
-const GEMINI_MODEL = 'gemini-2.0-flash';
 
 function getModel(apiKey) {
   const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!key) return null;
 
   const genAI = new GoogleGenerativeAI(key);
-  return genAI.getGenerativeModel({ model: GEMINI_MODEL });
+  return genAI.getGenerativeModel({ model: GEMINI_CHAT_MODEL });
 }
 
 function stripCodeFences(text) {
@@ -136,7 +136,7 @@ Rules:
     }
     return faqs;
   } catch (error) {
-    logger.error(`[ai] Starter FAQ generation failed: ${error.message}`);
+    logger.error(`[ai] Starter FAQ generation failed: ${describeGeminiError(error)}`);
     return [];
   }
 };
@@ -181,7 +181,7 @@ Write ONE cohesive, exciting paragraph of 4-6 sentences. Do not use bullets, lis
     const text = result.response.text().trim();
     return text || fallback;
   } catch (error) {
-    logger.error(`[ai] Event description generation failed: ${error.message}`);
+    logger.error(`[ai] Event description generation failed: ${describeGeminiError(error)}`);
     return fallback;
   }
 };

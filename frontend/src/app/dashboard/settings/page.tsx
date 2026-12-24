@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, getStoredUser } from "@/lib/api";
-import MistralKeyStep from "@/components/MistralKeyStep";
 import GeminiKeyStep from "@/components/GeminiKeyStep";
 import { DashboardPage, PageHeader, SectionLabel, inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { SpotlightCard, MagneticButton } from "@/components/ui/MotionPrimitives";
@@ -31,7 +30,7 @@ const TABS: { id: Tab; icon: React.ComponentType<{ className?: string; strokeWid
   { id: "General", icon: SettingsIcon, hint: "Workspace & AI tuning" },
   { id: "Notifications", icon: Bell, hint: "Alert destinations" },
   { id: "Security", icon: Shield, hint: "Password & sessions" },
-  { id: "API Keys", icon: Key, hint: "Mistral + optional Gemini" },
+  { id: "API Keys", icon: Key, hint: "Gemini AI key" },
 ];
 
 export default function SettingsPage() {
@@ -645,19 +644,15 @@ export default function SettingsPage() {
                     AI &amp; API keys
                   </h2>
                   <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-400">
-                    Agent-FAQ needs a Mistral API key to understand and match questions. Bring your
-                    own key so usage is billed to your account, not the server operator&apos;s.
-                    There is no shared server key. Gemini is optional, free, and writes starter FAQs
-                    from your event description.
+                    Agent-FAQ uses Google Gemini for matching, answers, embeddings, and starter FAQs.
+                    Add your own Gemini API key so usage is tied to your Google project &mdash; there
+                    is no shared server key. Google&apos;s free-tier quotas are finite and apply per
+                    Google Cloud project.
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-4 sm:p-5">
-                <MistralKeyStep skippable={false} />
-              </div>
-
-              <div className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-500/[0.03] p-4 sm:p-5">
+              <div className="rounded-2xl border border-amber-400/15 bg-amber-500/[0.03] p-4 sm:p-5">
                 <GeminiKeyStep skippable={false} />
               </div>
 

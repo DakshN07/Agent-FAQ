@@ -3,12 +3,10 @@ const logger = require('../utils/logger');
 /**
  * Google Gemini API key resolution.
  *
- * Agent-FAQ is strictly bring-your-own-key (BYOK). The server never owns or
- * spends a shared Gemini key: it only stores each user's own key, encrypted,
- * and uses it when that user asks us to generate starter FAQs.
- *
- * Gemini is optional. Mistral still handles matching and answering; Gemini is
- * only used once per event to turn the organizer's description into FAQs.
+ * Agent-FAQ is strictly bring-your-own-key (BYOK) and Gemini-only. The server
+ * never owns or spends a shared Gemini key: it only stores each user's own
+ * key, encrypted, and uses it for that user's matching, answers, embeddings,
+ * and starter FAQs.
  */
 
 // Google AI Studio keys are opaque strings. Keep the shape check broad so a
@@ -69,14 +67,23 @@ async function verifyKey(apiKey) {
       return {
         ok: false,
         status,
-        error: 'Google rejected this Gemini key. Check you copied the whole thing and that the API is enabled.',
+        error:
+          'Google rejected this Gemini key. Check you copied the whole key, that the Generative Language API is enabled, and that the key is not restricted.',
       };
     }
     if (status === 429) {
       return {
         ok: false,
         status,
-        error: 'This Gemini key hit its rate limit. Wait a moment and try again.',
+        error:
+          "Google rate-limited this Gemini key or its project quota is exhausted. Wait and try again, or review the limits and billing for that Google Cloud project in AI Studio.",
+      };
+    }
+    if (status === 500 || status === 502 || status === 503 || status === 504) {
+      return {
+        ok: false,
+        status,
+        error: `Google Gemini is temporarily unavailable (HTTP ${status}). Try again shortly.`,
       };
     }
     return { ok: false, status, error: `Google returned an unexpected error (HTTP ${status}).` };
@@ -92,8 +99,8 @@ async function verifyKey(apiKey) {
 
 /**
  * Resolve the Gemini key for a request. There is deliberately no server-wide
- * fallback: if the user has not saved their own key, we return null and the
- * optional FAQ-generation step is skipped.
+ * fallback: if the user has not saved their own key, we return null and AI
+ * features stay unavailable until they add one.
  *
  * @param {object} [opts]
  * @param {string} [opts.userId] acting user - their stored key wins
@@ -106,19 +113,25 @@ async function resolveGeminiKey({ userId, user } = {}) {
   if (!doc && userId) {
     try {
       const User = require('../models/User');
-      doc = await User.findById(userId).select('geminiApiKey');
+      // geminiApiKey is `select: false`, so explicitly request it.
+      doc = await User.findById(userId).select('+geminiApiKey');
     } catch (err) {
       logger.error(`[geminiKey] Failed to load key for user ${userId}: ${err.message}`);
     }
   }
 
   if (doc && doc.geminiApiKey && doc.geminiApiKey.ciphertext) {
-    const { decrypt } = require('../utils/crypto');
-    const plaintext = decrypt(doc.geminiApiKey);
-    if (plaintext && isPlausibleKey(plaintext)) {
-      return { key: plaintext, source: 'user' };
+    try {
+      const { decrypt } = require('../utils/crypto');
+      const plaintext = decrypt(doc.geminiApiKey);
+      if (plaintext && isPlausibleKey(plaintext)) {
+        return { key: plaintext, source: 'user' };
+      }
+    } catch (err) {
+      logger.error(`[geminiKey] Stored key for user ${doc._id} could not be decrypted: ${err.message}`);
+      return { key: null, source: 'none' };
     }
-    logger.warn(`[geminiKey] Stored key for user ${doc._id} could not be decrypted; ask the user to re-enter it.`);
+    logger.warn(`[geminiKey] Stored key for user ${doc._id} is not usable; ask the user to re-enter it.`);
   }
 
   return { key: null, source: 'none' };

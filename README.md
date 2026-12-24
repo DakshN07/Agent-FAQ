@@ -54,7 +54,7 @@ npm run dev                          # terminal 1 — API on :4000
 cd frontend && npm run dev           # terminal 2 — UI on :3000
 ```
 
-Open **http://localhost:3000**, create an account, and paste your AI key when asked.
+Open **http://localhost:3000**, create an account, and paste your own Gemini API key when asked.
 
 ---
 
@@ -64,7 +64,7 @@ Open **http://localhost:3000**, create an account, and paste your AI key when as
 |------|---------|-----|
 | [Node.js](https://nodejs.org) | 18 or newer | Runs the backend and frontend |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB and Redis - saves you installing them by hand |
-| A [Mistral](https://mistral.ai) account | API billing enabled | The AI that answers questions. Free mode does not include API usage — enable pay-as-you-go with prepaid credits (or a plan that includes API usage). |
+| A [Google AI Studio](https://aistudio.google.com/apikey) account | Your own Gemini API key | The AI provider for matching, answers, embeddings, and starter FAQs. Google's free tier has finite quotas, and limits/billing apply per Google Cloud project (extra keys in the same project do not add quota). Free-tier data-use terms can differ from paid plans. |
 
 You also need Docker's memory to be at least 2 GB (Docker Desktop → Settings → Resources).
 
@@ -138,7 +138,7 @@ Everything else already has a working default. The full list, with what each one
 | `BREVO_API_KEY`, `EMAIL_FROM` | for email delivery without a domain | No-domain HTTPS alternative. Sends team invites and password resets through Brevo using a single verified sender email (for example the admin's email). Requires `EMAIL_FROM` to match the exact Brevo-verified address; free plan allows about 300 sends/day. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Alternative SMTP delivery via nodemailer, used only when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
-| AI keys | n/a | **No server-wide AI keys.** Every user adds their own Mistral key (required) and optional free Gemini key in Settings → API Keys. |
+| AI keys | n/a | **No server-wide AI keys.** Every user adds their own Google Gemini key in Settings → API Keys. It is the only AI provider and powers matching, answers, embeddings, and starter FAQs. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See "Connecting channels". |
 | `TELEGRAM_BOT_TOKEN` | no | Legacy fallback bot token. Not needed — users paste their own @BotFather token in the dashboard. |
@@ -195,6 +195,8 @@ A healthy response looks like this:
     "status": "ok",
     "backend": "mongodb",
     "collection": "faqs",
+    "embeddingModel": "gemini-embedding-001",
+    "embeddingDimensions": 768,
     "exists": false,
     "totalFaqs": 0,
     "points": 0,
@@ -204,10 +206,10 @@ A healthy response looks like this:
 }
 ```
 
-- `vectorDb.exists: false` means no FAQ has been saved yet. Once you add or import a FAQ, its embedding is stored on the FAQ document in MongoDB and `points` increases.
-- `vectorDb.status: "uninitialized"` means FAQs exist but none have embeddings yet - set a Mistral key and run `node scripts/backfill-embeddings.js`.
+- `vectorDb.exists: false` means no FAQ has been saved yet. Once you add or import a FAQ, its 768-dimensional Gemini embedding is stored on the FAQ document in MongoDB and `points` increases.
+- `vectorDb.status: "uninitialized"` means FAQs exist but none have compatible Gemini embeddings yet - add your Gemini key in Settings → API Keys and run `node scripts/backfill-embeddings.js` (see [Troubleshooting](#troubleshooting)).
 - `vectorDb.status: "error"` means MongoDB is disconnected or the health query failed. See [Troubleshooting](#troubleshooting).
-- `missingEmbeddings` shows how many FAQs still need a vector; they won't match questions until backfilled.
+- `missingEmbeddings` counts FAQs with no embedding or an incompatible dimension (for example vectors from an earlier AI provider); they won't match questions until re-embedded.
 
 ---
 
@@ -238,59 +240,63 @@ NEXT_PUBLIC_API_URL=http://localhost:4000
 
 ---
 
-## Step 5 — Get your AI keys
+## Step 5 — Add your Gemini API key
 
-This is the step that switches the AI from off to on.
+This is the step that switches the AI from off to on. Agent-FAQ is **Gemini-only** and **strictly bring-your-own-key**: each user adds their own Google Gemini API key, and that key handles everything AI-related for that account:
 
-### Why you need one
+- understanding and matching questions
+- writing answers from your FAQs
+- generating and comparing FAQ embeddings
+- drafting starter FAQs from an event description
+- categorising new FAQs learned from organizer answers
 
-The AI matches questions to FAQs by converting both into a numeric "meaning" (an *embedding*). That requires an AI model, which requires an API key. Agent-FAQ is **strictly bring-your-own-key**: every user adds their own key, so usage is billed to that user and can be revoked at any time.
+### Free tier, quotas, billing and data use
 
-There are deliberately **no server-wide `MISTRAL_API_KEY` or `GEMINI_API_KEY` variables**. The server stores each user's key encrypted and only decrypts it for that user's request. The operator never spends their own tokens on consumer traffic, no matter how many users sign up.
+- Google AI Studio currently offers a free tier, but its **rate limits and quotas are finite and can change**. Heavy traffic or a busy quota window can temporarily limit requests.
+- Limits and billing are tied to the **Google Cloud project** that owns the key, not to individual keys. Creating extra keys in the same project does **not** add quota.
+- Usage stays on your own Google account. If billing is enabled on that project, Google may charge it for usage above the free tier — that is your responsibility. Enable billing in your Google Cloud project if you need higher limits.
+- Free-tier **data-use terms can differ from paid plans**. Review Google's terms before sending sensitive event or attendee data.
+- When Gemini rate-limits, rejects, or fails a request, the app surfaces an actionable error (HTTP 429/502/503 for API calls, or a neutral fallback reply for channel users) instead of claiming there is no limit.
 
-Mistral's **Free mode does not include API usage**. In [Mistral Console](https://console.mistral.ai) enable **pay-as-you-go with prepaid credits** or move to a plan that includes API usage. Otherwise API keys return **HTTP 402 (code 2314)** even while the Studio usage meter shows 0%.
-
-### Getting it
-
-1. Sign up at [mistral.ai](https://mistral.ai)
-2. Open Billing and enable **pay-as-you-go with prepaid credits** (or upgrade to a plan with API usage)
-3. Go to the [API keys page](https://console.mistral.ai/api-keys)
-4. Click **Create new key**, give it any name, copy it
-
-### Adding it
-
-When you create your account, the app walks you straight to a **"Connect your AI"** step with a box to paste it in. If you skipped it, go to **Settings → API Keys** any time.
-
-When you paste a key, the server **verifies it against Mistral before saving it**. If the key is wrong you get an error immediately instead of silent failures later.
-
-### How your key is handled
-
-- Verified live against Mistral (and Google, for the optional Gemini key), then encrypted with **AES-256-GCM** before being stored
-- Marked `select: false` in the database, so it can't leak into an ordinary query
-- **Never sent back to the browser** - not even masked-and-returned
-- Decrypted only at the moment of an API call for that same user
-
-### Optional: add a free Gemini key (recommended)
-
-Mistral handles matching and answering. **Gemini is only used when you create an event**: it reads your description and writes the starter FAQs. Google AI Studio has a free tier, so this is a nice thing to switch on — your wallet will thank you.
+### Getting your key
 
 1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
 2. Click **Create API key** and copy it
-3. Go to **Settings → API Keys → Gemini** and paste it
+3. Keep it private — treat it like a password
 
-If you skip Gemini, the app does **not** invent generic FAQs. You can add FAQs manually, or add the key and create the event again so the description can be turned into FAQs.
+### Adding it
 
-The same rules apply: verified live against Google, encrypted with **AES-256-GCM**, `select: false`, never returned to the browser, and decrypted only when generating starter FAQs.
+When you register an organization, the app walks you to an **"Add your Gemini key"** step. You can skip for now, but **AI stays off** until you add a key: onboarding finishes so you aren't stuck, and Settings → API Keys shows what to add.
 
-### Why there is no shared server key
+When you paste a key, the server **verifies it live against Google before saving it**. Invalid keys, restricted keys, temporary outages, and quota/rate-limit failures are reported immediately.
 
-A shared key would mean the operator pays for every consumer's questions. That works for a local demo, but it is the wrong default for a product: one popular event could burn through the operator's quota, and every user would be spending someone else's account.
+### How your key is handled
 
-So Agent-FAQ has no shared AI key fallback. If a user has not added a Mistral key, AI matching is disabled for that user until they add one. Gemini is optional and follows the same rule.
+- Verified against Google, then encrypted with **AES-256-GCM** before being stored
+- Marked `select: false` in the database, so it can't leak into an ordinary query
+- **Never sent back to the browser** — not even masked-and-returned
+- Decrypted only at the moment of an AI call for that same user
+- There is **no server-wide `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or other shared AI key fallback**
 
-One-off maintenance scripts (`seed.js`, `scripts/backfill-embeddings.js`) are different: they are run by the operator on their own machine, so they can read `MISTRAL_API_KEY` from your shell. The live API never reads that variable.
+### Embeddings and re-embedding existing data
 
-If you previously set `MISTRAL_API_KEY` or `GEMINI_API_KEY` in Render/Vercel, delete them. They are ignored by the running API now, and keeping them around only makes it look like the server might pay for user traffic.
+FAQ and unknown-question embeddings use Gemini's `gemini-embedding-001` with **768 dimensions** and task-specific retrieval vectors for documents vs. queries. They are stored on the MongoDB documents and searched with cosine similarity — no separate vector database is required.
+
+Vectors created by an earlier AI provider have a different dimension/model and are **not compatible**. They are ignored for matching and counted as `missingEmbeddings` in `/health` until regenerated. After each event manager has saved their own Gemini key in Settings → API Keys, run:
+
+```bash
+node scripts/backfill-embeddings.js
+```
+
+- Default run re-embeds FAQs and unknown questions that are missing or have incompatible vectors.
+- `node scripts/backfill-embeddings.js --all` force-refreshes every stored vector.
+- The script uses **each event manager's saved encrypted Gemini key** (it needs `MONGO_URI` and `JWT_SECRET` in your environment to connect and decrypt). It never uses a shared key.
+- Documents whose manager has no saved Gemini key are skipped and reported.
+- If Gemini returns a rate-limit/quota error, the script stops early with guidance instead of failing every remaining document.
+
+`seed.js` is a separate one-off developer helper: it may read `GEMINI_API_KEY` from **your shell** when you run it yourself. The live API never reads that variable.
+
+If you previously set `GEMINI_API_KEY` or `GOOGLE_API_KEY` in Render/Vercel, delete them. They are ignored by the running API and keeping them around only makes it look like the server might pay for user traffic.
 
 ---
 
@@ -490,24 +496,27 @@ A question the bot can't confidently answer gets saved to **Unknown Questions** 
 
   Still failing? Check `MONGO_URI` in `.env` points at your MongoDB instance.
 
-- **`uninitialized`** means FAQs exist in MongoDB but none have embeddings yet. Add your own Mistral key in Settings → API Keys, then run (with the same key exported in your shell):
+- **`uninitialized`** means FAQs exist in MongoDB but none have compatible 768-dimensional Gemini embeddings. The event manager needs to save their own Gemini key in **Settings → API Keys**, then from the backend directory (with `MONGO_URI` and `JWT_SECRET` available):
 
   ```bash
   node scripts/backfill-embeddings.js
   ```
 
+  The script decrypts each event manager's stored key and ignores any FAQ whose manager has not saved one yet. Use `--all` to force-refresh every vector.
+
 ### The AI answers everything with "I couldn't find a verified answer"
 
 The bot found no FAQ above your threshold. In order of likelihood:
 
-1. **No AI key saved** — check Settings → API Keys.
-2. **Your FAQs have no embeddings** - this happens if they were imported before an AI key existed. Check `missingEmbeddings` in `/health` and regenerate them:
+1. **No Gemini key saved** — check **Settings → API Keys**. AI stays off until a key is added.
+2. **Gemini rejected the key or hit a limit** — an invalid key returns a 502-style error; rate limits/quota return a 429-style error with Google Cloud project guidance. Re-enter a valid key or wait / review your Google project's limits and billing.
+3. **Your FAQs have missing or incompatible embeddings** — this happens when FAQs were created without a key or carry vectors from an earlier AI provider (a different dimension, commonly 1024). Check `missingEmbeddings` in `/health`, then save a Gemini key and regenerate them:
 
    ```bash
    node scripts/backfill-embeddings.js
    ```
 
-3. **Your threshold is too high** - lower it in Settings.
+4. **Your threshold is too high** — lower it in Settings.
 
 ### `Port 4000 is already in use`
 
@@ -536,7 +545,7 @@ Almost always `NEXT_PUBLIC_API_URL`. Check `frontend/.env.local` points at the *
 
 ### Creating an event is slow or hangs
 
-Starter FAQ generation calls an AI provider. It now runs in the background and no longer blocks, but if it's very slow the provider key is probably missing. It works fine without one.
+Starter FAQ generation calls Gemini with the event manager's saved key. It runs in the background and does not block event creation. If no Gemini key is saved, starter FAQs are skipped (no generic FAQs are invented), the event is still created, and AI stays off until a key is added. Rate-limit/quota failures are logged and surfaced as actionable errors; you can still add FAQs manually and re-embed later.
 
 ---
 
@@ -572,7 +581,8 @@ REDIS_URL=<your Redis URL>
 DISCORD_CLIENT_ID=<Discord Developer Portal → OAuth2 → Client ID>
 DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
 
-# No AI keys here on purpose. Every user brings their own Mistral/Gemini key.
+# No AI keys here on purpose. Every user brings their own Google Gemini key.
+# Never add GEMINI_API_KEY or GOOGLE_API_KEY to this server.
 SENTRY_DSN=<error tracking>
 # Email delivery - both team invites and password resets use this sender
 # Priority: Resend -> Brevo -> SMTP. Leave higher-priority keys empty.
@@ -644,11 +654,12 @@ Agent-FAQ/
 ├── models/            MongoDB schemas
 ├── routes/            API endpoints
 ├── services/
+│   ├── ai.js          Gemini event-intro and starter-FAQ drafting
+│   ├── embedding.js   768-dim Gemini vector generation + normalization
+│   ├── gemini.js      Per-user Gemini chat model + friendly error mapping
+│   ├── geminiKey.js   Encrypted per-user Gemini key verification/storage
 │   ├── langgraph/     The four AI agents
-│   ├── ai.js          Starter FAQ generation
-│   ├── embedding.js   Question → vector
-│   ├── mistralKey.js  Per-user AI key handling
-│   └── vectorStore.js MongoDB FAQ embedding search
+│   └── vectorStore.js MongoDB FAQ embedding search + health
 ├── utils/             Logger, crypto, helpers
 ├── server.js          API entry point
 └── tests/             Test suite
@@ -680,9 +691,6 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 | POST | `/api/auth/accept-invite-existing` | Signed-in account accepts a team invite |
 | POST | `/api/auth/forgot-password` | Email a single-use password reset link |
 | POST | `/api/auth/reset-password` | Set a new password using the reset link |
-| GET | `/api/auth/mistral-key` | Is a Mistral key configured? |
-| PUT | `/api/auth/mistral-key` | Save a Mistral key (verified first) |
-| DELETE | `/api/auth/mistral-key` | Remove the Mistral key |
 | GET | `/api/auth/gemini-key` | Is a Gemini key configured? |
 | PUT | `/api/auth/gemini-key` | Save a Gemini key (verified first) |
 | DELETE | `/api/auth/gemini-key` | Remove the Gemini key |

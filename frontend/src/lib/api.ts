@@ -311,35 +311,15 @@ export const api = {
     return data;
   },
 
-  // Mistral API key (bring-your-own-key)
+  // Gemini API key (bring-your-own-key; the sole AI provider)
   /** Whether AI is usable: 'user' = your own key, 'none' = not configured. */
-  async getMistralKeyStatus() {
-    return apiRequest<{ configured: boolean; source: 'user' | 'none'; verifiedAt: string | null }>(
-      '/api/auth/mistral-key'
-    );
-  },
-
-  /** Verifies the key against Mistral server-side, then stores it encrypted. */
-  async saveMistralKey(apiKey: string) {
-    return apiRequest<{ message: string; source: string; verifiedAt: string }>('/api/auth/mistral-key', {
-      method: 'PUT',
-      body: JSON.stringify({ apiKey }),
-    });
-  },
-
-  async removeMistralKey() {
-    return apiRequest<{ message: string }>('/api/auth/mistral-key', {
-      method: 'DELETE',
-    });
-  },
-
-  // Optional Google Gemini key (starter FAQs from the event description)
   async getGeminiKeyStatus() {
     return apiRequest<{ configured: boolean; source: 'user' | 'none'; verifiedAt: string | null }>(
       '/api/auth/gemini-key'
     );
   },
 
+  /** Verifies the key against Google server-side, then stores it encrypted. */
   async saveGeminiKey(apiKey: string) {
     return apiRequest<{ message: string; source: string; verifiedAt: string }>('/api/auth/gemini-key', {
       method: 'PUT',

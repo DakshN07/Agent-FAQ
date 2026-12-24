@@ -99,7 +99,7 @@ export function CommandPalette({
       { id: "nav-integrations", group: "Navigate", label: "Integrations", hint: "Discord & Telegram (Slack, web soon)", icon: Plug, keywords: "channels connect discord slack telegram widget", run: () => go("/dashboard/integrations") },
       { id: "nav-analytics", group: "Navigate", label: "Analytics", hint: "Resolution & platform breakdown", icon: BarChart3, keywords: "charts stats metrics", run: () => go("/dashboard/analytics") },
       { id: "nav-team", group: "Navigate", label: "Team", hint: "Members & roles", icon: Users, keywords: "members invite roles rbac", run: () => go("/dashboard/team") },
-      { id: "nav-settings", group: "Navigate", label: "Settings", hint: "Threshold, security, API keys", icon: Settings, keywords: "threshold similarity mistral password", run: () => go("/dashboard/settings") },
+      { id: "nav-settings", group: "Navigate", label: "Settings", hint: "Threshold, security, API keys", icon: Settings, keywords: "threshold similarity gemini api key password", run: () => go("/dashboard/settings") },
       { id: "nav-events", group: "Navigate", label: "Events", hint: "All workspaces & events", icon: CalendarDays, keywords: "workspace switch", run: () => go("/dashboard/events") },
     ];
 

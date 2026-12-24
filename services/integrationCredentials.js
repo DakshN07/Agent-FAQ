@@ -9,8 +9,8 @@ const logger = require('../utils/logger');
  * DB dump, a stray log line, or an over-broad `select()` hands over the ability
  * to post as the customer's bot.
  *
- * Everything is encrypted at rest with AES-256-GCM (same helper as the Mistral
- * key) and only decrypted at the moment an adapter is constructed.
+ * Everything is encrypted at rest with AES-256-GCM (same helper as the Gemini
+ * API key) and only decrypted at the moment an adapter is constructed.
  */
 
 /**

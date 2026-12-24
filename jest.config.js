@@ -15,7 +15,7 @@ module.exports = {
   // real LLM calls, so map those heavy ESM deps to lightweight CJS stubs.
   // Remove these mappings if/when a Babel/ESM transform is added.
   moduleNameMapper: {
-    '^@langchain/mistralai$': '<rootDir>/tests/__mocks__/langchain-mistralai.js',
+    '^@langchain/google-genai$': '<rootDir>/tests/__mocks__/langchain-google-genai.js',
     '^@langchain/langgraph$': '<rootDir>/tests/__mocks__/langchain-langgraph.js',
     '^@langchain/core/messages$': '<rootDir>/tests/__mocks__/langchain-core-messages.js',
   },

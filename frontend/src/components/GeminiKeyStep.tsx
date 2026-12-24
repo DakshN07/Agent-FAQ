@@ -14,12 +14,11 @@ import {
 import { api } from "@/lib/api";
 
 /**
- * Optional bring-your-own Gemini key.
+ * Bring-your-own Gemini key step.
  *
- * Gemini is not used for matching or answering - Mistral does that. It is used
- * once per event to turn the organizer's description into starter FAQs. Google
- * AI Studio currently offers a free tier, so we recommend it without making it
- * mandatory.
+ * Gemini is the only AI provider for Agent-FAQ: matching, answers, embeddings,
+ * and starter FAQ drafting all use this user-supplied key. The backend verifies
+ * it against Google before saving it encrypted; there is no shared server key.
  */
 
 const GEMINI_KEYS_URL = "https://aistudio.google.com/apikey";
@@ -100,7 +99,8 @@ export function GeminiKeyStep({ onDone, skippable = true }: Props) {
           <div className="flex-1">
             <p className="text-sm font-medium text-emerald-300">Gemini API key saved</p>
             <p className="mt-1 text-xs text-emerald-400/80">
-              Verified and encrypted. New events can turn their description into starter FAQs.
+              Verified and encrypted. Matching, answers, embeddings, and starter FAQs now use your
+              Gemini key.
             </p>
           </div>
         </div>
@@ -135,19 +135,16 @@ export function GeminiKeyStep({ onDone, skippable = true }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <Sparkles className="h-5 w-5 text-amber-300" />
-            Optional — Gemini starter FAQs
+            Google Gemini &mdash; your AI key
           </h3>
-          <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-emerald-300">
-            Free tier
+          <span className="rounded-full border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-200">
+            Required for AI
           </span>
         </div>
         <p className="text-xs leading-relaxed text-gray-400">
-          (We recommend adding a Gemini key — it&apos;s free, and it turns your event description
-          into a ready-to-use FAQ pack. Your wallet will thank you.)
-        </p>
-        <p className="text-xs leading-relaxed text-gray-500">
-          Mistral still does the matching and answering. Gemini only writes the first draft of your
-          FAQs from the description you provide.
+          Agent-FAQ uses Gemini to understand questions, match your FAQs, write answers, build
+          embeddings, and draft starter FAQs from an event description. Add your own key so usage
+          stays on your Google account.
         </p>
       </div>
 
@@ -169,13 +166,29 @@ export function GeminiKeyStep({ onDone, skippable = true }: Props) {
         </li>
         <li className="flex gap-2">
           <span className="font-semibold text-amber-300">2.</span>
-          <span>Click <span className="text-gray-300">Create API key</span> and copy it.</span>
+          <span>
+            Click <span className="text-gray-300">Create API key</span> and copy it.
+          </span>
         </li>
         <li className="flex gap-2">
           <span className="font-semibold text-amber-300">3.</span>
           <span>Paste it below. We verify it with Google, then store it encrypted.</span>
         </li>
       </ol>
+
+      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 text-[11px] leading-relaxed text-gray-500">
+        <p className="font-medium text-gray-400">Free tier &amp; data-use notes</p>
+        <p className="mt-1">
+          Google AI Studio currently offers a free tier, but its rate limits and quotas are finite
+          and apply per Google Cloud project &mdash; extra keys in the same project do not add
+          quota. Heavy traffic or quota windows can temporarily limit requests. Enable billing in
+          your Google project if you need higher limits.
+        </p>
+        <p className="mt-1.5">
+          Free-tier data-use terms can differ from paid plans; review Google&apos;s terms before
+          sending sensitive attendee data.
+        </p>
+      </div>
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-400">
@@ -210,7 +223,8 @@ export function GeminiKeyStep({ onDone, skippable = true }: Props) {
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Your key is encrypted with AES-256-GCM before storage and is never sent back to the
-          browser. It is only used for starter FAQ generation, and there is no shared server key.
+          browser. It is only used for this account&apos;s AI requests, and there is no shared server
+          key.
         </span>
       </div>
 
@@ -231,7 +245,7 @@ export function GeminiKeyStep({ onDone, skippable = true }: Props) {
             disabled={!onDone}
             className="cursor-pointer text-xs text-gray-500 transition-colors hover:text-gray-300 disabled:opacity-40"
           >
-            Skip — I&apos;ll add FAQs manually
+            Skip for now &mdash; AI stays off until I add a key
           </button>
         )}
       </div>

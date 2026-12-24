@@ -1,14 +1,16 @@
 /**
- * Standalone FAQ seeder.
+ * Standalone FAQ seeder (development / one-off operator helper).
  * Usage: node seed.js
  *
- * Requires MONGO_URI and MISTRAL_API_KEY in your shell (a one-off operator
- * script; the running API never uses a shared key).
+ * Requires MONGO_URI in `.env` and your own GEMINI_API_KEY exported in your
+ * shell for this single run. The running API never reads a shared AI key;
+ * normal accounts save their own Gemini keys encrypted in MongoDB.
  */
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Faq = require('./models/Faq');
 const { getEmbedding } = require('./services/embedding');
+const { GEMINI_TASK_TYPES } = require('./config/ai');
 
 const MONGO_URI = process.env.MONGO_URI;
 const guildId = process.env.SEED_GUILD_ID || '1377306965872611388';
@@ -42,29 +44,35 @@ async function seed() {
     process.exit(1);
   }
 
-  const apiKey = process.env.MISTRAL_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.error('MISTRAL_API_KEY is required for this one-off script. Export your own key first.');
+    console.error(
+      'GEMINI_API_KEY is required for this one-off seeder. Export your own Gemini key in the shell first.'
+    );
     process.exit(1);
   }
 
   await mongoose.connect(MONGO_URI);
-  console.log('✅ Connected to MongoDB');
+  console.log('Connected to MongoDB');
 
   await Faq.deleteMany({ guildId });
 
   for (const item of faqs) {
-    const embedding = await getEmbedding(item.question, { apiKey });
+    const embedding = await getEmbedding(item.question, {
+      apiKey,
+      taskType: GEMINI_TASK_TYPES.DOCUMENT,
+      throwOnError: true,
+    });
     await Faq.create({
       guildId,
       question: item.question,
       answer: item.answer,
       embedding: embedding || undefined,
     });
-    console.log(`✅ Seeded: ${item.question}`);
+    console.log(`Seeded: ${item.question}`);
   }
 
-  console.log('🎉 Seeding complete.');
+  console.log('Seeding complete.');
 }
 
 seed()

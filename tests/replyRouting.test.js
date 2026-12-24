@@ -13,14 +13,14 @@ jest.mock('../models/Conversation', () => ({
 jest.mock('../models/Message', () => ({ create: jest.fn() }));
 jest.mock('../models/Event', () => ({ findById: jest.fn() }));
 jest.mock('../utils/storage', () => ({ getSettings: jest.fn() }));
-jest.mock('../services/mistralKey', () => ({ resolveMistralKey: jest.fn() }));
+jest.mock('../services/geminiKey', () => ({ resolveGeminiKey: jest.fn() }));
 jest.mock('../services/langgraph/workflow', () => ({ createSupportWorkflow: jest.fn() }));
 
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const Event = require('../models/Event');
 const { getSettings } = require('../utils/storage');
-const { resolveMistralKey } = require('../services/mistralKey');
+const { resolveGeminiKey } = require('../services/geminiKey');
 const { createSupportWorkflow } = require('../services/langgraph/workflow');
 const integrationManager = require('../services/IntegrationManager');
 
@@ -38,7 +38,7 @@ beforeEach(() => {
     lean: () => Promise.resolve({ managerId: 'owner-1', faqThreshold: 0.85 }),
   });
   getSettings.mockResolvedValue({ similarityThreshold: 0.85 });
-  resolveMistralKey.mockResolvedValue({ key: 'test-key' });
+  resolveGeminiKey.mockResolvedValue({ key: 'test-key', source: 'user' });
   createSupportWorkflow.mockReturnValue({
     invoke: jest.fn().mockResolvedValue({
       finalAnswer: 'The answer',
@@ -73,6 +73,13 @@ describe('reply routing', () => {
     expect(telegram.sendMessage).toHaveBeenCalledTimes(1);
     expect(telegram.sendMessage).toHaveBeenCalledWith('tg-chat-777', 'The answer');
     expect(discord.sendMessage).not.toHaveBeenCalled();
+
+    // Channel traffic uses the event manager's own Gemini key, never a shared key.
+    expect(resolveGeminiKey).toHaveBeenCalledWith({ userId: 'owner-1' });
+    const invoke = createSupportWorkflow.mock.results[0].value.invoke;
+    expect(invoke).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: 'event-1', geminiApiKey: 'test-key' })
+    );
   });
 
   it('sends a Discord reply only to the originating Discord channel', async () => {
@@ -108,5 +115,50 @@ describe('reply routing', () => {
     });
 
     expect(telegram.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('replies clearly when the event manager has no Gemini key', async () => {
+    resolveGeminiKey.mockResolvedValueOnce({ key: null, source: 'none' });
+    const telegram = { sendMessage: jest.fn().mockResolvedValue(undefined) };
+    integrationManager.adapters.set('event-1:telegram', telegram);
+
+    const result = await integrationManager.handleIncomingMessage({
+      eventId: 'event-1',
+      sourcePlatform: 'telegram',
+      channelId: 'tg-chat-777',
+      userId: 'tg-user-42',
+      text: 'Hello?',
+    });
+
+    expect(createSupportWorkflow).not.toHaveBeenCalled();
+    expect(result.matched).toBe(false);
+    expect(result.answer).toMatch(/isn't configured yet|contact the event organizer/i);
+    expect(telegram.sendMessage).toHaveBeenCalledTimes(1);
+    expect(telegram.sendMessage.mock.calls[0][0]).toBe('tg-chat-777');
+    expect(telegram.sendMessage.mock.calls[0][1]).toMatch(/isn't configured yet/i);
+  });
+
+  it('replies clearly when Gemini returns a quota/rate-limit failure', async () => {
+    const rateLimitError = Object.assign(new Error('429 Too Many Requests'), { status: 429 });
+    createSupportWorkflow.mockReturnValueOnce({
+      invoke: jest.fn().mockRejectedValue(rateLimitError),
+    });
+    const telegram = { sendMessage: jest.fn().mockResolvedValue(undefined) };
+    integrationManager.adapters.set('event-1:telegram', telegram);
+
+    const result = await integrationManager.handleIncomingMessage({
+      eventId: 'event-1',
+      sourcePlatform: 'telegram',
+      channelId: 'tg-chat-777',
+      userId: 'tg-user-42',
+      text: 'Can you answer this?',
+    });
+
+    expect(result.matched).toBe(false);
+    expect(result.answer).toMatch(/rate-limited|quota/i);
+    expect(telegram.sendMessage).toHaveBeenCalledWith(
+      'tg-chat-777',
+      expect.stringMatching(/rate-limited|quota/i)
+    );
   });
 });

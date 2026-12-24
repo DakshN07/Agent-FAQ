@@ -16,25 +16,13 @@ const UserSchema = new mongoose.Schema({
   },
   spamScore: { type: Number, default: 0 },
 
-  // Bring-your-own Mistral API key, encrypted at rest (AES-256-GCM via
-  // utils/crypto). We only ever store the ciphertext bundle — never plaintext.
+  // Bring-your-own Google Gemini API key, encrypted at rest (AES-256-GCM via
+  // utils/crypto). We only ever store the ciphertext bundle - never plaintext.
   // `select: false` keeps it out of every incidental query result so a stray
   // `.find()` can never leak it into an API response.
-  mistralApiKey: {
-    type: {
-      ciphertext: { type: String },
-      iv: { type: String },
-      tag: { type: String },
-    },
-    default: null,
-    select: false,
-  },
-  // Set when the key last passed a live verification against Mistral.
-  mistralKeyVerifiedAt: { type: Date, default: null },
-
-  // Optional bring-your-own Google Gemini key, used only for turning an event
-  // description into starter FAQs. Stored exactly like the Mistral key:
-  // encrypted at rest and hidden from every ordinary query.
+  //
+  // Gemini is the only AI provider: this key powers matching, answers,
+  // embeddings, and starter FAQs for this user's events.
   geminiApiKey: {
     type: {
       ciphertext: { type: String },
@@ -44,6 +32,7 @@ const UserSchema = new mongoose.Schema({
     default: null,
     select: false,
   },
+  // Set when the key last passed a live verification against Google Gemini.
   geminiKeyVerifiedAt: { type: Date, default: null },
 
   // Password-reset tokens are generated as random opaque strings and stored

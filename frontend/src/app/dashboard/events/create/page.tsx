@@ -33,7 +33,7 @@ const STEPS = [
   {
     icon: Sparkles,
     title: "Starter FAQs seeded",
-    desc: "With a free Gemini key, common attendee questions are written from your description and embedded for semantic search.",
+    desc: "With your Gemini key, common attendee questions are written from your description and embedded for semantic search.",
   },
   {
     icon: Radio,
@@ -109,7 +109,7 @@ export default function CreateEventPage() {
       <PageHeader
         eyebrow="Workspaces · new event"
         title="Create an event"
-        description="Set up an event context. With a free Gemini key, the AI turns your description into a starter FAQ set after you save. (Recommended — it's free, and your wallet will thank you.)"
+        description="Set up an event context. Your saved Gemini key turns the description into a starter FAQ set after you save. Gemini's free tier has finite quotas, and usage stays on your own Google project."
       />
 
       {saveError && (
@@ -281,14 +281,15 @@ export default function CreateEventPage() {
                 />
                 <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
                   This description becomes the context the AI uses when generating starter FAQs.
-                  (Recommended: add a free Gemini key in{" "}
+                  (Recommended: add your Gemini key in{" "}
                   <Link
                     href="/dashboard/settings"
                     className="text-amber-300 underline decoration-amber-400/40 underline-offset-2 hover:text-amber-200"
                   >
                     Settings → API Keys
                   </Link>{" "}
-                  — it writes the FAQs from this description. Your wallet will high-five you.)
+                  — it writes and embeds the FAQs from this description. You can also add or edit
+                  FAQs manually.)
                 </p>
               </div>
             </div>
@@ -296,7 +297,7 @@ export default function CreateEventPage() {
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
               <span className="flex items-center gap-1.5 text-[11px] text-zinc-500">
                 <Sparkles className="h-3.5 w-3.5 text-indigo-300" strokeWidth={1.5} />
-                Starter FAQs are generated automatically on save.
+                Starter FAQs are generated on save when your Gemini key is connected.
               </span>
               <div className="flex items-center gap-2">
                 <Link

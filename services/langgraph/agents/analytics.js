@@ -1,6 +1,7 @@
-const { ChatMistralAI } = require('@langchain/mistralai');
 const { SystemMessage, HumanMessage } = require('@langchain/core/messages');
+const { createGeminiChatModel, extractMessageText, describeGeminiError } = require('../../gemini');
 const Analytics = require('../../../models/Analytics');
+const logger = require('../../../utils/logger');
 
 const analyticsPrompt = (data) => `You are an analytics agent for a customer support platform.
 An admin has asked a question about the platform's support activity.
@@ -10,10 +11,9 @@ Raw Data:
 ${data}`;
 
 async function analyticsNode(state) {
-  const model = new ChatMistralAI({
+  const model = createGeminiChatModel({
+    apiKey: state.geminiApiKey,
     temperature: 0,
-    modelName: "mistral-large-latest",
-    ...(state.mistralApiKey ? { apiKey: state.mistralApiKey } : {}),
   });
   const messages = state.messages;
   const lastMessage = messages[messages.length - 1];
@@ -21,25 +21,23 @@ async function analyticsNode(state) {
   try {
     // Fetch recent analytics from DB
     const recentAnalytics = await Analytics.find({ eventId: state.eventId })
-        .sort({ date: -1 })
-        .limit(30)
-        .lean();
+      .sort({ date: -1 })
+      .limit(30)
+      .lean();
 
     const response = await model.invoke([
-        new SystemMessage(analyticsPrompt(JSON.stringify(recentAnalytics))),
-        new HumanMessage(lastMessage.content)
+      new SystemMessage(analyticsPrompt(JSON.stringify(recentAnalytics))),
+      new HumanMessage(lastMessage.content),
     ]);
 
-    return { 
-        finalAnswer: response.content,
-        confidenceScore: 1.0 // Always high confidence for analytics since it's admin facing
+    return {
+      finalAnswer: extractMessageText(response.content),
+      confidenceScore: 1.0, // Always high confidence for analytics since it's admin facing
     };
   } catch (err) {
-    console.error("Analytics Node Error:", err);
-    return {
-        finalAnswer: "I'm sorry, I encountered an error retrieving the analytics data.",
-        confidenceScore: 0.0
-    };
+    logger.error(`[analytics_agent] Gemini analytics request failed for event ${state.eventId}: ${describeGeminiError(err)}`);
+    // Let callers map Gemini quota/rate-limit failures to a clear error.
+    throw err;
   }
 }
 

@@ -7,7 +7,8 @@ const Event = require('../models/Event');
 const { cosineSimilarity } = require('../services/similarity');
 const { normalizeThreshold } = require('../utils/threshold');
 const { getSettings } = require('../utils/storage');
-const { resolveMistralKey } = require('./mistralKey');
+const { resolveGeminiKey } = require('./geminiKey');
+const { mapGeminiError, channelMessageForGeminiError, describeGeminiError } = require('./gemini');
 const { readCredentials, toPublicJSON } = require('./integrationCredentials');
 const Faq = require('../models/Faq');
 const UnknownQuestion = require('../models/UnknownQuestion');
@@ -207,33 +208,63 @@ class IntegrationManager extends EventEmitter {
             ]);
             const faqThreshold = normalizeThreshold(event?.faqThreshold ?? settings?.similarityThreshold);
 
-            // 3. Resolve the Mistral key. Channel messages arrive from Discord /
-            //    Slack / Telegram end-users who have no account here, so bill the
-            //    *event manager's* key (their org pays for their own bot), falling
-            //    back to the deployment key.
-            const { key: mistralApiKey } = await resolveMistralKey({
+            // 3. Resolve the event manager's Gemini key. Channel messages arrive
+            //    from Discord / Slack / Telegram end-users who have no account
+            //    here, so the workspace's own key pays for its bot. There is no
+            //    shared server key fallback.
+            const { key: geminiApiKey } = await resolveGeminiKey({
                 userId: event?.managerId,
             }).catch(() => ({ key: null }));
 
-            // 4. Invoke LangGraph Workflow
-            const { createSupportWorkflow } = require('./langgraph/workflow');
-            const workflow = createSupportWorkflow();
+            // 4. Invoke LangGraph Workflow (or fail clearly when unconfigured /
+            //    rate-limited, still replying in the originating channel).
+            let finalState;
+            if (!geminiApiKey) {
+                logger.error(
+                    `[IntegrationManager] No Gemini API key saved for event ${eventId} ` +
+                    `(manager ${event?.managerId || 'unknown'}); replying with setup notice.`
+                );
+                finalState = {
+                    finalAnswer: channelMessageForGeminiError({ code: 'GEMINI_KEY_MISSING' }),
+                    confidenceScore: 0.0,
+                    isFlagged: false,
+                    toxicityType: null,
+                };
+            } else {
+                const { createSupportWorkflow } = require('./langgraph/workflow');
+                const workflow = createSupportWorkflow();
 
-            const initialState = {
-                messages: [{ role: 'user', content: text }],
-                conversationId: conversation._id,
-                userId,
-                eventId,
-                platform: sourcePlatform,
-                nextAgent: null,
-                isFlagged: false,
-                confidenceScore: 0.0,
-                finalAnswer: null,
-                faqThreshold,
-                mistralApiKey,
-            };
+                const initialState = {
+                    messages: [{ role: 'user', content: text }],
+                    conversationId: conversation._id,
+                    userId,
+                    eventId,
+                    platform: sourcePlatform,
+                    nextAgent: null,
+                    isFlagged: false,
+                    confidenceScore: 0.0,
+                    finalAnswer: null,
+                    faqThreshold,
+                    geminiApiKey,
+                };
 
-            const finalState = await workflow.invoke(initialState);
+                try {
+                    finalState = await workflow.invoke(initialState);
+                } catch (err) {
+                    const mapped = mapGeminiError(err);
+                    if (!mapped) throw err;
+                    logger.error(
+                        `[IntegrationManager] Gemini failed for event ${eventId}: ` +
+                        `${mapped.code}: ${mapped.message} (${describeGeminiError(err)})`
+                    );
+                    finalState = {
+                        finalAnswer: channelMessageForGeminiError(mapped),
+                        confidenceScore: 0.0,
+                        isFlagged: false,
+                        toxicityType: null,
+                    };
+                }
+            }
 
             // 5. Handle Workflow Result
             let replyMessage = finalState.finalAnswer;

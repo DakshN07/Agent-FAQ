@@ -9,7 +9,7 @@ const envVarsSchema = joi.object({
   REDIS_URL: joi.string().allow('').optional().description('Redis URL for cache/sessions'),
   SENTRY_DSN: joi.string().allow('').optional().description('Sentry DSN for error tracking'),
   // AI keys are BYOK and stored per user in MongoDB. The server deliberately
-  // has no shared MISTRAL_API_KEY or GEMINI_API_KEY variables.
+  // has no shared server-wide AI key variables.
   CORS_ORIGINS: joi.string().allow('').optional().description('Comma-separated list of allowed CORS origins'),
   FRONTEND_URL: joi.string().allow('').optional().description('Public frontend base URL (for invite links, emails)'),
 }).unknown();

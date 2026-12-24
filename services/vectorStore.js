@@ -3,14 +3,20 @@ const Faq = require('../models/Faq');
 const logger = require('../utils/logger');
 const Sentry = require('@sentry/node');
 const { cosineSimilarity } = require('./similarity');
+const { GEMINI_EMBEDDING_DIMENSIONS, GEMINI_EMBEDDING_MODEL } = require('../config/ai');
 
 /**
  * FAQ vector store.
  *
- * FAQs already carry their Mistral embedding on the MongoDB document
- * (`Faq.embedding`), so semantic search runs directly against MongoDB: load
- * the event's embedded FAQs, score them with cosine similarity, and return
- * the top matches. No separate vector database, account or API key is needed.
+ * FAQs carry their Gemini embedding on the MongoDB document (`Faq.embedding`),
+ * so semantic search runs directly against MongoDB: load the event's embedded
+ * FAQs, score them with cosine similarity, and return the top matches. No
+ * separate vector database, account or API key is needed.
+ *
+ * Only vectors matching GEMINI_EMBEDDING_DIMENSIONS are usable. Vectors from a
+ * previous provider/model (for example legacy 1024-dimensional embeddings) are
+ * ignored for search and reported as missing by health until re-embedded with
+ * scripts/backfill-embeddings.js.
  *
  * The previous Qdrant implementation is kept commented at the bottom of this
  * file for when a hosted vector database is available again.
@@ -18,9 +24,19 @@ const { cosineSimilarity } = require('./similarity');
 
 const COLLECTION = 'faqs';
 
+function isExpectedEmbedding(vector) {
+  return (
+    Array.isArray(vector) &&
+    vector.length === GEMINI_EMBEDDING_DIMENSIONS &&
+    vector.every((value) => Number.isFinite(value))
+  );
+}
+
 function assertVector(vector) {
-  if (!Array.isArray(vector) || vector.length === 0) {
-    const err = new Error('Vector operation attempted without a valid embedding vector');
+  if (!isExpectedEmbedding(vector)) {
+    const err = new Error(
+      `Vector operation attempted without a valid ${GEMINI_EMBEDDING_DIMENSIONS}-dimensional embedding vector`
+    );
     logger.error(`[vectorStore] ${err.message}`);
     Sentry.captureException(err);
     throw err;
@@ -40,12 +56,15 @@ async function searchSimilar(eventId, vector, limit = 3) {
   try {
     const faqs = await Faq.find({
       eventId,
-      'embedding.0': { $exists: true },
+      embedding: { $size: GEMINI_EMBEDDING_DIMENSIONS },
     })
       .select('question answer embedding eventId platforms')
       .lean();
 
     return faqs
+      // Defensive JS filter in addition to the $size query (e.g. mocked data or
+      // malformed values that contain non-numeric entries).
+      .filter((faq) => isExpectedEmbedding(faq.embedding))
       .map((faq) => ({
         id: String(faq._id),
         score: cosineSimilarity(vector, faq.embedding),
@@ -69,14 +88,23 @@ async function searchSimilar(eventId, vector, limit = 3) {
 /**
  * Embeddings are persisted on the FAQ document itself, so there is no second
  * store to sync. This remains as a compatibility hook for FAQ/import routes.
- * @returns {Promise<boolean>} true when the FAQ has a usable embedding
+ * @returns {Promise<boolean>} true when the FAQ has a usable Gemini embedding
  */
 async function syncFaqVector(faqDoc) {
-  const hasEmbedding = Array.isArray(faqDoc?.embedding) && faqDoc.embedding.length > 0;
+  const hasEmbedding = isExpectedEmbedding(faqDoc?.embedding);
   if (!hasEmbedding && faqDoc) {
-    logger.warn(
-      `[vectorStore] FAQ ${faqDoc._id || '?'} has no embedding; run scripts/backfill-embeddings.js before it can match`
-    );
+    const existing = Array.isArray(faqDoc.embedding) ? faqDoc.embedding.length : 0;
+    if (existing > 0) {
+      logger.warn(
+        `[vectorStore] FAQ ${faqDoc._id || '?'} has an incompatible ${existing}-dim embedding; ` +
+          `expected ${GEMINI_EMBEDDING_DIMENSIONS}-dim Gemini vectors. ` +
+          'Run scripts/backfill-embeddings.js to re-embed it.'
+      );
+    } else {
+      logger.warn(
+        `[vectorStore] FAQ ${faqDoc._id || '?'} has no Gemini embedding; run scripts/backfill-embeddings.js before it can match`
+      );
+    }
   }
   return hasEmbedding;
 }
@@ -97,7 +125,12 @@ async function deleteFaq() {
  */
 async function getHealth() {
   const started = Date.now();
-  const base = { backend: 'mongodb', collection: COLLECTION };
+  const base = {
+    backend: 'mongodb',
+    collection: COLLECTION,
+    embeddingModel: GEMINI_EMBEDDING_MODEL,
+    embeddingDimensions: GEMINI_EMBEDDING_DIMENSIONS,
+  };
 
   if (mongoose.connection.readyState !== 1) {
     return {
@@ -112,7 +145,7 @@ async function getHealth() {
   try {
     const [totalFaqs, indexed] = await Promise.all([
       Faq.countDocuments({}),
-      Faq.countDocuments({ 'embedding.0': { $exists: true } }),
+      Faq.countDocuments({ embedding: { $size: GEMINI_EMBEDDING_DIMENSIONS } }),
     ]);
 
     const info = {
@@ -128,7 +161,13 @@ async function getHealth() {
     if (totalFaqs === 0) {
       info.message = 'No FAQs yet. Add or import an FAQ to start matching questions.';
     } else if (indexed === 0) {
-      info.message = 'FAQs exist but none have embeddings. Run scripts/backfill-embeddings.js.';
+      info.message =
+        `FAQs exist but none have compatible ${GEMINI_EMBEDDING_DIMENSIONS}-dim Gemini embeddings. ` +
+        'Add your Gemini key, then run scripts/backfill-embeddings.js.';
+    } else if (info.missingEmbeddings > 0) {
+      info.message =
+        'Some FAQs are missing or have incompatible embeddings. ' +
+        'Run scripts/backfill-embeddings.js to re-embed them with Gemini.';
     }
     return info;
   } catch (err) {

@@ -10,7 +10,8 @@ const integrationManager = require('../services/IntegrationManager');
 const { readCredentials, toPublicJSON } = require('../services/integrationCredentials');
 const faqImport = require('../services/faqImport');
 const { getEmbedding } = require('../services/embedding');
-const { resolveMistralKey } = require('../services/mistralKey');
+const { resolveGeminiKey } = require('../services/geminiKey');
+const { GEMINI_TASK_TYPES } = require('../config/ai');
 const { syncFaqVector } = require('../services/vectorStore');
 const logger = require('../utils/logger');
 
@@ -242,24 +243,45 @@ router.post('/:platform/import-faqs', authenticate, checkEventAdmin, async (req,
 
         // Bill the embeddings to whoever started the import, same as manual FAQ
         // creation. A missing key is not fatal — the FAQ is still stored and
-        // falls back to keyword matching until a key is available.
-        const { key: mistralApiKey } = await resolveMistralKey({ userId: req.user.id });
+        // can be embedded later once a Gemini key is available.
+        const { key: geminiApiKey } = await resolveGeminiKey({ userId: req.user.id });
 
         const created = [];
         const failed = [];
+        let embeddingFailures = 0;
+        let embeddingWarning = null;
 
-        // Sequential rather than parallel: Mistral rate-limits aggressively, and
-        // a few dozen small embeddings is fast enough in series.
+        if (!geminiApiKey) {
+            embeddingWarning =
+                'Imported FAQs were stored without embeddings because no Gemini API key is saved. ' +
+                'Add your key in Settings -> API Keys, then run scripts/backfill-embeddings.js.';
+            logger.warn(`[faqImport] No Gemini key for user ${req.user.id}; importing ${selected.length} FAQs without embeddings.`);
+        }
+
+        // Sequential rather than parallel: keeps free-tier Gemini embedding
+        // calls under the per-project rate limit for typical imports.
         for (const pair of selected) {
             try {
-                const embedding = await getEmbedding(pair.question, { apiKey: mistralApiKey || undefined });
+                let embedding = null;
+                if (geminiApiKey) {
+                    try {
+                        embedding = await getEmbedding(pair.question, {
+                            apiKey: geminiApiKey,
+                            taskType: GEMINI_TASK_TYPES.DOCUMENT,
+                            throwOnError: true,
+                        });
+                    } catch (err) {
+                        embeddingFailures += 1;
+                        logger.warn(`[faqImport] Embedding failed for "${pair.question}": ${err.message}`);
+                    }
+                }
 
                 const faq = await Faq.create({
                     eventId,
                     question: pair.question,
                     answer: pair.answer,
                     platforms: [platform],
-                    embedding: embedding || undefined,
+                    embedding: embedding || [],
                 });
 
                 // Non-throwing: a missing embedding must not lose the imported FAQ.
@@ -273,9 +295,16 @@ router.post('/:platform/import-faqs', authenticate, checkEventAdmin, async (req,
             }
         }
 
+        if (embeddingFailures > 0) {
+            embeddingWarning =
+                `${embeddingFailures} imported FAQ${embeddingFailures === 1 ? '' : 's'} could not be embedded ` +
+                '(Gemini rate limit/quota or provider error). Those FAQs will not match until they are ' +
+                're-embedded with scripts/backfill-embeddings.js.';
+        }
+
         logger.info(
             `[faqImport] ${platform} import for event ${eventId}: ${created.length} created, ` +
-                `${skipped} skipped, ${failed.length} failed`
+                `${skipped} skipped, ${failed.length} failed, ${embeddingFailures} embedding failures`
         );
 
         res.json({
@@ -284,6 +313,7 @@ router.post('/:platform/import-faqs', authenticate, checkEventAdmin, async (req,
             failed: failed.length,
             truncated,
             faqs: created,
+            ...(embeddingWarning ? { embeddingWarning } : {}),
             message:
                 `Imported ${created.length} question${created.length === 1 ? '' : 's'}` +
                 (skipped ? `, skipped ${skipped} that weren't question-and-answer pairs` : '') +

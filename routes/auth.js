@@ -32,7 +32,7 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 router.get('/me', authenticate, async (req, res) => {
   try {
     // Cached copies are only written by this route, and we deliberately strip
-    // the (select:false) Mistral/Gemini keys plus anything else sensitive before
+    // the (select:false) Gemini key plus anything else sensitive before
     // caching, so the cached payload is safe to serve verbatim.
     const cacheKey = `user:${req.user.id}`;
     if (redisClient) {
@@ -42,8 +42,8 @@ router.get('/me', authenticate, async (req, res) => {
       }
     }
 
-    // mistralApiKey and geminiApiKey carry `select: false` in the schema, so
-    // they are never returned even if we forget to exclude them.
+    // geminiApiKey carries `select: false` in the schema, so it is never
+    // returned even if we forget to exclude it.
     const user = await User.findById(req.user.id).select('-password');
 
     if (redisClient && user) {
@@ -517,108 +517,13 @@ router.post('/logout', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Bring-your-own Mistral API key
+// Bring-your-own Google Gemini API key
 //
-// The AI features (embeddings + the LangGraph agents) need a Mistral API key.
-// Rather than requiring one deployment-wide secret, each user supplies their own
-// during onboarding. The key is verified live against Mistral before it is
-// accepted, then stored encrypted (AES-256-GCM).
-// ---------------------------------------------------------------------------
-
-/**
- * GET /api/auth/mistral-key
- * Status only — never returns the key itself, just whether one is stored, which
- * source AI calls will actually bill, and when it was last verified.
- */
-router.get('/mistral-key', authenticate, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id).select('+mistralApiKey mistralKeyVerifiedAt');
-    const hasUserKey = Boolean(user?.mistralApiKey?.ciphertext);
-
-    res.json({
-      // The UI prompts for a key unless the user has saved their own.
-      configured: hasUserKey,
-      source: hasUserKey ? 'user' : 'none',
-      // A stored-but-never-verified key should still nag the user.
-      verifiedAt: user?.mistralKeyVerifiedAt || null,
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-/**
- * PUT /api/auth/mistral-key
- * Verifies the submitted key against Mistral, then stores it encrypted.
- * A key that fails verification is never persisted.
- */
-router.put('/mistral-key', authenticate, async (req, res) => {
-  try {
-    const { apiKey } = req.body || {};
-
-    if (typeof apiKey !== 'string' || !apiKey.trim()) {
-      return res.status(400).json({ error: 'apiKey is required' });
-    }
-
-    const mistralKey = require('../services/mistralKey');
-
-    const check = await mistralKey.verifyKey(apiKey);
-    if (!check.ok) {
-      return res.status(400).json({ error: check.error });
-    }
-
-    const { encrypt } = require('../utils/crypto');
-    const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    user.mistralApiKey = encrypt(apiKey.trim());
-    user.mistralKeyVerifiedAt = new Date();
-    await user.save();
-
-    // The /me response is cached for an hour and now carries a stale
-    // `mistralKeyVerifiedAt`, so drop it.
-    if (redisClient) {
-      await redisClient.del(`user:${req.user.id}`);
-    }
-
-    res.json({
-      message: 'Mistral API key saved.',
-      source: 'user',
-      verifiedAt: user.mistralKeyVerifiedAt,
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// DELETE /api/auth/mistral-key - remove this user's key (no shared fallback)
-router.delete('/mistral-key', authenticate, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id).select('+mistralApiKey');
-    if (user) {
-      user.mistralApiKey = null;
-      user.mistralKeyVerifiedAt = null;
-      await user.save();
-    }
-
-    if (redisClient) {
-      await redisClient.del(`user:${req.user.id}`);
-    }
-
-    res.json({ message: 'Mistral API key removed.' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Bring-your-own Google Gemini API key (optional)
-//
-// Gemini turns an event description into starter FAQs. It is free at the time
-// of writing, so the UI recommends it, but the app still works without it:
-// users can add FAQs manually and Mistral keeps handling matching/answering.
+// Gemini is the sole AI provider: matching, answers, embeddings, and starter
+// FAQs all use the acting user's own key. Rather than requiring one
+// deployment-wide secret, each user adds their own key during onboarding (or
+// later in Settings -> API Keys). The key is verified live against Google
+// before it is accepted, then stored encrypted (AES-256-GCM).
 // ---------------------------------------------------------------------------
 
 /**

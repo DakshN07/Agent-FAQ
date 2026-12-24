@@ -24,10 +24,11 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
-      # --- AI providers ---
-      # No shared AI keys are configured on purpose. Every user brings their
-      # own Mistral key (required) and optional free Gemini key from Settings.
-      # The operator never pays for consumer AI usage.
+      # --- AI provider ---
+      # No shared AI keys are configured on purpose. Agent-FAQ is Gemini-only
+      # and strictly BYOK: every user adds their own Google Gemini API key from
+      # Settings. Limits and billing stay on each user's Google Cloud project,
+      # and the operator never pays for consumer AI usage.
       # --- Channel integrations ---
       # Discord one-click connect (live): add the Render callback URL in the
       # Discord Developer Portal and enable Message Content Intent.

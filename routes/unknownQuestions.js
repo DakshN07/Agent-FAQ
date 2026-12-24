@@ -67,17 +67,23 @@ router.post('/:id/answer', async (req, res, next) => {
       }
     }
 
-    // 2. Create FAQ using Learning Agent
+    // 2. Create FAQ using Learning Agent with the acting user's Gemini key.
     const { runLearningAgent } = require('../services/langgraph/agents/learning');
-    const { resolveMistralKey } = require('../services/mistralKey');
-    const { key: mistralApiKey } = await resolveMistralKey({ userId: req.user?.id });
+    const { resolveGeminiKey } = require('../services/geminiKey');
+    const { key: geminiApiKey } = await resolveGeminiKey({ userId: req.user?.id });
+    if (!geminiApiKey) {
+      return res.status(503).json({
+        error: 'No Gemini API key is configured. Add your own key in Settings -> API Keys.',
+        code: 'GEMINI_KEY_MISSING',
+      });
+    }
     await runLearningAgent(
       unknown.eventId,
       unknown.text,
       answer,
       unknown.sourcePlatform,
       req.user ? req.user.id : null,
-      mistralApiKey
+      geminiApiKey
     );
 
     // 3. Delete UnknownQuestion
@@ -85,6 +91,14 @@ router.post('/:id/answer', async (req, res, next) => {
 
     res.json({ message: 'Answered and added to FAQ database.' });
   } catch (err) {
+    const { mapGeminiError } = require('../services/gemini');
+    const mapped = mapGeminiError(err);
+    if (mapped) {
+      return res.status(mapped.statusCode).json({
+        error: mapped.message,
+        code: mapped.code,
+      });
+    }
     next(err);
   }
 });

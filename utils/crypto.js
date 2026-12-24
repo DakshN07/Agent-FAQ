@@ -3,12 +3,12 @@ const config = require('../config/env');
 
 /**
  * Symmetric encryption for secrets we store on behalf of the user
- * (bring-your-own Mistral and optional Gemini API keys).
+ * (bring-your-own Google Gemini API key and channel credentials).
  *
  * AES-256-GCM gives us confidentiality + integrity. The key is derived from
  * JWT_SECRET with scrypt so we never store raw key material ourselves.
  *
- * Why encrypt at all: a user's Mistral key is a billable credential. Storing it
+ * Why encrypt at all: a user's Gemini key is a billable credential. Storing it
  * in plaintext would mean a single DB leak (or a careless `select('+')`) hands
  * over paid API access for that account.
  */

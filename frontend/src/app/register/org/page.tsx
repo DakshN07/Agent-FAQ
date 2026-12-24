@@ -18,7 +18,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { readOnboarding, type OnboardingPayload } from "@/lib/onboarding";
-import MistralKeyStep from "@/components/MistralKeyStep";
 import GeminiKeyStep from "@/components/GeminiKeyStep";
 import AuthShell from "@/components/auth/AuthShell";
 import PasswordSaveNote from "@/components/auth/PasswordSaveNote";
@@ -26,7 +25,7 @@ import { MagneticButton } from "@/components/ui/MotionPrimitives";
 import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { cn } from "@/lib/utils";
 
-type Step = "account" | "mistral" | "gemini";
+type Step = "account" | "gemini";
 
 export default function RegisterOrgPage() {
   const [orgName, setOrgName] = useState("");
@@ -77,9 +76,10 @@ export default function RegisterOrgPage() {
         localStorage.setItem("agent_faq_active_event", result.event._id);
       }
 
-      // Account + workspace exist — collect the user's own Mistral key before
-      // the dashboard. This can be skipped and added later from Settings.
-      setStep("mistral");
+      // Account + workspace exist — collect the user's own Gemini key before
+      // the dashboard. This can be skipped and added later from Settings, but
+      // AI stays off until a key is saved.
+      setStep("gemini");
     } catch (err: any) {
       // Never fake a successful registration — surface the real error.
       setError(err?.message || "Registration failed. Please try again.");
@@ -90,19 +90,11 @@ export default function RegisterOrgPage() {
 
   return (
     <AuthShell
-      title={
-        step === "account"
-          ? "Create your organization"
-          : step === "mistral"
-            ? "Connect your AI"
-            : "Add a free Gemini key"
-      }
+      title={step === "account" ? "Create your organization" : "Add your Gemini key"}
       subtitle={
         step === "account"
           ? "Set up your organization to start managing events and an autonomous support agent."
-          : step === "mistral"
-            ? "Mistral powers matching and answers. You can also skip and add a key later from Settings."
-            : "(Recommended — it's free.) Gemini turns your event description into starter FAQs. You can skip this and add it later."
+          : "Gemini powers matching, answers, embeddings, and starter FAQs. Use your own key — there is no shared server key. You can skip for now, but AI stays off until you add a key in Settings."
       }
       wide={step !== "account"}
     >
@@ -126,29 +118,6 @@ export default function RegisterOrgPage() {
         <span
           className={cn(
             "flex items-center gap-1.5",
-            step === "mistral"
-              ? "text-indigo-300"
-              : step === "gemini"
-                ? "text-emerald-400"
-                : "text-zinc-600"
-          )}
-        >
-          <span
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              step === "mistral"
-                ? "bg-indigo-400"
-                : step === "gemini"
-                  ? "bg-emerald-400"
-                  : "bg-zinc-700"
-            )}
-          />
-          Mistral
-        </span>
-        <span className="h-px w-6 bg-white/[0.12]" />
-        <span
-          className={cn(
-            "flex items-center gap-1.5",
             step === "gemini" ? "text-amber-300" : "text-zinc-600"
           )}
         >
@@ -158,7 +127,7 @@ export default function RegisterOrgPage() {
               step === "gemini" ? "bg-amber-300" : "bg-zinc-700"
             )}
           />
-          Gemini
+          Gemini AI key
         </span>
       </div>
 
@@ -326,23 +295,12 @@ export default function RegisterOrgPage() {
         </form>
       )}
 
-      {/* ---- Step 2: bring-your-own Mistral API key ---- */}
-      {step === "mistral" && (
+      {/* ---- Step 2: bring-your-own Gemini API key ---- */}
+      {step === "gemini" && (
         <div className="space-y-4">
           <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs text-emerald-300">
             <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            Account created - add your Mistral key to activate the agent.
-          </div>
-          <MistralKeyStep onDone={() => setStep("gemini")} />
-        </div>
-      )}
-
-      {/* ---- Step 3: optional Gemini key for starter FAQs ---- */}
-      {step === "gemini" && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-2.5 text-xs text-amber-200">
-            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            Mistral is ready. Gemini is optional — and free.
+            Account created - add your Gemini key to activate matching, answers, and starter FAQs.
           </div>
           <GeminiKeyStep onDone={() => router.push("/dashboard/integrations?setup=1")} />
         </div>

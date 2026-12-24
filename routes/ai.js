@@ -4,16 +4,20 @@ const Event = require('../models/Event');
 const { authenticate } = require('../middleware/auth');
 const { normalizeThreshold } = require('../utils/threshold');
 const { getSettings } = require('../utils/storage');
+const { resolveGeminiKey } = require('../services/geminiKey');
+const { mapGeminiError, describeGeminiError } = require('../services/gemini');
 const logger = require('../utils/logger');
 
 /**
  * AI console endpoint.
  *
- * Previously this called raw OpenAI with no relation to the channel bots, so
- * the same question could get different answers depending on where it was
- * asked. It now runs the SAME LangGraph workflow as Discord/Slack/Telegram
- * (moderation -> supervisor -> faq/analytics agent with RAG over the event's
- * FAQs), so answers are consistent across every surface.
+ * This endpoint previously used a separate AI call with no relation to the
+ * channel bots, so the same question could get different answers depending on
+ * where it was asked. It now runs the SAME LangGraph workflow as
+ * Discord/Slack/Telegram (moderation -> supervisor -> faq/analytics agent with
+ * RAG over the event's FAQs), so answers are consistent across every surface.
+ *
+ * All calls use the acting user's own Gemini key; there is no server-wide key.
  */
 
 // GET /ask?question=...&eventId=...
@@ -49,16 +53,16 @@ router.get('/ask', authenticate, async (req, res, next) => {
     const settings = await getSettings().catch(() => null);
     const faqThreshold = normalizeThreshold(event.faqThreshold ?? settings?.similarityThreshold);
 
-    // Resolve the Mistral key up-front. If there is none, fail fast with an
-    // actionable message instead of letting the graph make several doomed
+    // Resolve the user's Gemini key up-front. If there is none, fail fast with
+    // an actionable message instead of letting the graph make several doomed
     // provider calls and surface a confusing 500.
-    const { resolveMistralKey } = require('../services/mistralKey');
-    const { key: mistralApiKey, source: keySource } = await resolveMistralKey({ userId: req.user.id });
-    if (!mistralApiKey) {
+    const { key: geminiApiKey, source: keySource } = await resolveGeminiKey({
+      userId: req.user.id,
+    });
+    if (!geminiApiKey) {
       return res.status(503).json({
-        error:
-          'No Mistral API key is configured. Add your own key in Settings -> API Keys.',
-        code: 'MISTRAL_KEY_MISSING',
+        error: 'No Gemini API key is configured. Add your own key in Settings -> API Keys.',
+        code: 'GEMINI_KEY_MISSING',
       });
     }
 
@@ -75,12 +79,14 @@ router.get('/ask', authenticate, async (req, res, next) => {
       confidenceScore: 0.0,
       finalAnswer: null,
       faqThreshold,
-      mistralApiKey,
+      geminiApiKey,
     };
 
     const finalState = await workflow.invoke(initialState);
 
-    logger.info(`[ai] answered (key source: ${keySource}, matched: ${finalState.confidenceScore >= faqThreshold})`);
+    logger.info(
+      `[ai] answered (key source: ${keySource}, matched: ${finalState.confidenceScore >= faqThreshold})`
+    );
 
     if (finalState.isFlagged) {
       return res.status(200).json({
@@ -97,26 +103,18 @@ router.get('/ask', authenticate, async (req, res, next) => {
       matched: confidence >= faqThreshold,
     });
   } catch (error) {
-    // Provider-level failures (bad key, quota, rate limit, timeout) are the
-    // common case here. Translate the common ones into actionable messages so
-    // the user is not staring at an opaque 500.
-    const status = error?.status ?? error?.response?.status;
-
-    if (status === 401 || status === 403) {
-      logger.error('[ai] Mistral rejected the API key');
-      return res.status(502).json({
-        error: 'Mistral rejected the configured API key. Please re-enter a valid key in Settings.',
-        code: 'MISTRAL_KEY_INVALID',
-      });
-    }
-    if (status === 429) {
-      return res.status(429).json({
-        error: 'Mistral rate limit reached or the account is out of credit. Try again shortly.',
-        code: 'MISTRAL_RATE_LIMITED',
+    // Provider-level failures (invalid key, quota/rate limit, temporary outage,
+    // timeout) are translated into actionable responses instead of an opaque 500.
+    const mapped = mapGeminiError(error);
+    if (mapped) {
+      logger.error(`[ai] Gemini request failed: ${mapped.code}: ${mapped.message}`);
+      return res.status(mapped.statusCode).json({
+        error: mapped.message,
+        code: mapped.code,
       });
     }
 
-    logger.error(`[ai] Workflow failed: ${error.message}`, { stack: error.stack });
+    logger.error(`[ai] Workflow failed: ${describeGeminiError(error)}`, { stack: error.stack });
     next(error);
   }
 });

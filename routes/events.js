@@ -7,8 +7,8 @@ const { authenticate } = require('../middleware/auth');
 const { generateOnboardingFAQs, generateEventDescription } = require('../services/ai');
 const { getEmbedding } = require('../services/embedding');
 const { syncFaqVector } = require('../services/vectorStore');
-const { resolveMistralKey } = require('../services/mistralKey');
 const { resolveGeminiKey } = require('../services/geminiKey');
+const { GEMINI_TASK_TYPES } = require('../config/ai');
 const logger = require('../utils/logger');
 
 // Generate unique invite code helper
@@ -34,18 +34,19 @@ const seedStarterFAQs = async (eventId, userId) => {
     const event = await Event.findById(eventId);
     if (!event) return;
 
-    // Gemini writes the questions; Mistral turns them into searchable vectors.
-    // Either key may come from the event owner or the deployment fallback.
-    const [{ key: mistralApiKey }, { key: geminiApiKey }] = await Promise.all([
-        resolveMistralKey({ userId }),
-        resolveGeminiKey({ userId }),
-    ]);
+    // One user-supplied Gemini key handles both starter-FAQ drafting and the
+    // FAQ embeddings. There is no shared server key.
+    const { key: geminiApiKey } = await resolveGeminiKey({ userId });
+    if (!geminiApiKey) {
+        logger.info(`[events] No Gemini key for event ${eventId}'s owner; skipping starter FAQs.`);
+        return;
+    }
 
     const prompts = await generateOnboardingFAQs(event, {
-        apiKey: geminiApiKey || undefined,
+        apiKey: geminiApiKey,
     });
     if (!prompts?.length) {
-        logger.info(`[events] No starter FAQs generated for ${eventId} (Gemini key missing or no usable event facts).`);
+        logger.info(`[events] No starter FAQs generated for ${eventId} (no usable event facts or Gemini error).`);
         return;
     }
 
@@ -53,7 +54,10 @@ const seedStarterFAQs = async (eventId, userId) => {
         prompts.map(async (p) => {
             // Still save the FAQ even if embedding generation fails — the text
             // is what the admin sees in the dashboard.
-            const embedding = await getEmbedding(p.question, { apiKey: mistralApiKey || undefined }).catch(() => null);
+            const embedding = await getEmbedding(p.question, {
+                apiKey: geminiApiKey,
+                taskType: GEMINI_TASK_TYPES.DOCUMENT,
+            }).catch(() => null);
             const faq = await Faq.create({
                 eventId,
                 question: p.question,
@@ -78,9 +82,10 @@ router.post('/', authenticate, async (req, res) => {
         const rawDescription = typeof req.body.description === 'string' ? req.body.description.trim() : '';
         let finalDescription = rawDescription;
 
-        // Resolve Gemini before drafting the intro so the user's own free key is
+        // Resolve Gemini before drafting the intro so the user's own key is
         // used when they supplied one. A missing key is fine - the fallback
-        // description is built from the setup form.
+        // description is built from the setup form and AI stays paused until
+        // they add a key.
         const { key: geminiApiKey } = await resolveGeminiKey({ userId: req.user.id }).catch(() => ({
             key: null,
         }));
