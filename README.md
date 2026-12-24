@@ -1,21 +1,48 @@
-# FAQ Agent — AI Support Bot
+<div align="center">
+  <img src="frontend/src/app/icon.svg" alt="Agent-FAQ logo" width="96" height="96" />
+  <h1>Agent-FAQ</h1>
+  <p><strong>AI support for events — grounded in your FAQs, never off the rails.</strong></p>
+  <p>
+    <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" />
+    <img alt="Node.js 18+" src="https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
+    <img alt="MongoDB vector search" src="https://img.shields.io/badge/MongoDB-768d-47A248?style=for-the-badge&logo=mongodb&logoColor=white" />
+    <img alt="Gemini BYOK" src="https://img.shields.io/badge/Google_Gemini-BYOK-8E75B2?style=for-the-badge&logo=google&logoColor=white" />
+  </p>
+  <p>
+    <img alt="Discord live" src="https://img.shields.io/badge/Discord-Live-5865F2?style=for-the-badge&logo=discord&logoColor=white" />
+    <img alt="Telegram live" src="https://img.shields.io/badge/Telegram-Live-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" />
+    <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-6366F1?style=for-the-badge" />
+  </p>
+  <p>
+    <a href="#quick-start"><strong>Quick start</strong></a> ·
+    <a href="#how-the-ai-actually-answers"><strong>How it works</strong></a> ·
+    <a href="#connecting-channels-discord--telegram"><strong>Channels</strong></a> ·
+    <a href="#deploying"><strong>Deploy</strong></a> ·
+    <a href="#api-reference"><strong>API</strong></a>
+  </p>
+</div>
 
-An AI assistant that answers your users' questions automatically.
+---
 
-You give it a list of FAQs. It reads each incoming question, figures out the *meaning* (not just the keywords), and replies with the right answer — on **Discord** and **Telegram**. **Slack** and the **web widget** are coming soon. Every reply goes back to the same app and the same channel/chat it came from, never anywhere else.
+> **The short version:** Give Agent-FAQ your event FAQs. Connect Discord or Telegram. It understands what attendees are *actually asking*, answers from your knowledge base only, and saves every question it couldn't answer — so you know exactly what to document next.
+
+<p align="center">
+  <sub>Discord and Telegram are live · Slack and the web widget are coming soon · Every reply stays in the same app and channel it came from.</sub>
+</p>
 
 ---
 
 ## Table of contents
 
 - [What it does](#what-it-does)
+- [Architecture at a glance](#architecture-at-a-glance)
 - [Quick start](#quick-start)
 - [What you need to install](#what-you-need-to-install)
 - [Step 1 — Start the database services](#step-1--start-the-database-services)
 - [Step 2 — Configure the backend](#step-2--configure-the-backend)
 - [Step 3 — Start the backend](#step-3--start-the-backend)
 - [Step 4 — Start the frontend](#step-4--start-the-frontend)
-- [Step 5 - Get your AI keys](#step-5--get-your-ai-keys)
+- [Step 5 — Add your Gemini API key](#step-5--add-your-gemini-api-key)
 - [Connecting channels (Discord & Telegram)](#connecting-channels-discord--telegram)
 - [Understanding the ports](#understanding-the-ports)
 - [How the AI actually answers](#how-the-ai-actually-answers)
@@ -23,17 +50,45 @@ You give it a list of FAQs. It reads each incoming question, figures out the *me
 - [Deploying](#deploying)
 - [Project layout](#project-layout)
 - [API reference](#api-reference)
+- [Scripts](#scripts)
+- [Known limitations](#known-limitations)
+- [License](#license)
 
 ---
 
 ## What it does
 
-- **Semantic matching** — a user asking "how do I reset my pwd?" matches an FAQ titled "Password reset". No keyword lists.
-- **Answers from your FAQs only** — if nothing matches closely enough, it says so instead of inventing an answer.
-- **Live inbox** — new questions arrive in the dashboard in real time, and you can reply as a human.
-- **Unanswered questions get collected** - anything the bot can't answer is saved so you know what to write an FAQ for next.
-- **Smart FAQ builder** - paste or edit an event paragraph, let Gemini draft FAQs from its facts, review and edit the drafts, then explicitly add the selected ones to the Knowledge Base. The same generator also seeds starter FAQs when an event is created.
-- **Moderation** - spam and abuse are filtered before your users reach a real person.
+| | Feature | What it does |
+|---|---------|--------------|
+| 🧠 | **Semantic matching** | A user asking *"how do I reset my pwd?"* matches an FAQ titled *"Password reset"*. No keyword lists. |
+| 🛡️ | **Grounded answers only** | If nothing matches closely enough, the bot says so instead of inventing an answer. |
+| 💬 | **Live inbox** | New questions arrive in the dashboard in real time, and you can jump in and reply as a human. |
+| 🔎 | **Unknown Questions** | Anything the bot can't answer is collected so you know what to write an FAQ for next. |
+| 🪄 | **Smart FAQ builder** | Paste or edit an event paragraph, let Gemini draft FAQs from its facts, review and edit the drafts, then explicitly add the selected ones to the Knowledge Base. The same generator seeds starter FAQs when an event is created. |
+| 🚧 | **Moderation** | Spam and abuse are filtered before your users reach a real person. |
+
+---
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+    D["Discord"] --> BOT["Channel adapters"]
+    T["Telegram"] --> BOT
+    UI["Next.js dashboard"] --> API["Agent-FAQ API"]
+    BOT --> API
+
+    API --> PIPE["Moderation → Supervisor → FAQ agent"]
+    PIPE --> DB[("MongoDB · FAQs + 768-d embeddings")]
+    API <--> GEM["Google Gemini · user's own key"]
+    DB --> PIPE
+    PIPE --> BOT
+    API --> UI
+```
+
+- **Events are the tenant boundary.** FAQs, integrations, conversations, and unknown questions all live inside an event.
+- **MongoDB is the vector store.** FAQ and unknown-question embeddings are stored on the documents and searched with cosine similarity — no separate vector database required.
+- **Gemini is bring-your-own-key.** Every AI call runs with the acting user's own encrypted Google Gemini key. There is no shared server key.
 
 ---
 
@@ -43,16 +98,16 @@ You give it a list of FAQs. It reads each incoming question, figures out the *me
 git clone https://github.com/DakshN07/Agent-FAQ.git
 cd Agent-FAQ
 
-npm install                # backend
-cd frontend && npm install && cd ..   # frontend
+npm install                            # backend
+cd frontend && npm install && cd ..    # frontend
 
-cp .env.example .env       # then edit it (see Step 2)
+cp .env.example .env                   # then edit it (see Step 2)
 cp frontend/.env.example frontend/.env.local
 
-docker compose up -d       # starts MongoDB and Redis
+docker compose up -d                   # starts MongoDB and Redis
 
-npm run dev                          # terminal 1 — API on :4000
-cd frontend && npm run dev           # terminal 2 — UI on :3000
+npm run dev                            # terminal 1 — API on :4000
+cd frontend && npm run dev             # terminal 2 — UI on :3000
 ```
 
 Open **http://localhost:3000**, create an account, and paste your own Gemini API key when asked.
@@ -64,10 +119,11 @@ Open **http://localhost:3000**, create an account, and paste your own Gemini API
 | Tool | Version | Why |
 |------|---------|-----|
 | [Node.js](https://nodejs.org) | 18 or newer | Runs the backend and frontend |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB and Redis - saves you installing them by hand |
-| A [Google AI Studio](https://aistudio.google.com/apikey) account | Your own Gemini API key | The AI provider for matching, answers, embeddings, and starter FAQs. Google's free tier has finite quotas, and limits/billing apply per Google Cloud project (extra keys in the same project do not add quota). Free-tier data-use terms can differ from paid plans. |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB and Redis — saves you installing them by hand |
+| A [Google AI Studio](https://aistudio.google.com/apikey) account | Your own Gemini API key | The AI provider for matching, answers, embeddings, moderation, analytics, Smart FAQ drafts, and starter FAQs. Google's free tier has finite quotas, and limits/billing apply per Google Cloud project (extra keys in the same project do not add quota). Free-tier data-use terms can differ from paid plans. |
 
-You also need Docker's memory to be at least 2 GB (Docker Desktop → Settings → Resources).
+> [!NOTE]
+> Docker's memory should be at least **2 GB** (Docker Desktop → Settings → Resources).
 
 ---
 
@@ -79,15 +135,14 @@ The app needs only two supporting services, and `docker compose` starts both at 
 docker compose up -d
 ```
 
-That starts:
-
 | Service | Port | What it's for |
 |---------|------|----------------|
-| **MongoDB** | 27017 | Stores your FAQs, users, conversations, and FAQ embeddings for semantic search |
-| **Redis** | 6379 | Keeps you signed in across server restarts (optional) |
+| **MongoDB** | `27017` | Stores your FAQs, users, conversations, and FAQ embeddings for semantic search |
+| **Redis** | `6379` | Keeps you signed in across server restarts (optional) |
 
 FAQ embeddings live directly on each FAQ document in MongoDB and are searched there with cosine similarity, so no separate vector database or account is required.
 
+> [!TIP]
 > **Redis is genuinely optional.** If you skip it, sessions live in memory and you just have to log in again whenever the server restarts.
 
 To start only what you need:
@@ -134,14 +189,14 @@ Everything else already has a working default. The full list, with what each one
 | `JWT_SECRET` | **yes** | Signs your login sessions. Use a long random string. |
 | `PORT` | no | Which port the API listens on. Defaults to `4000`. |
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
-| `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links, password reset links and emails. |
+| `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links, password reset links, and emails. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | for email delivery | Sends team invite and password reset emails through Resend's HTTPS API. Requires a verified sending domain; best deliverability. |
 | `BREVO_API_KEY`, `EMAIL_FROM` | for email delivery without a domain | No-domain HTTPS alternative. Sends team invites and password resets through Brevo using a single verified sender email (for example the admin's email). Requires `EMAIL_FROM` to match the exact Brevo-verified address; free plan allows about 300 sends/day. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Alternative SMTP delivery via nodemailer, used only when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
-| AI keys | n/a | **No server-wide AI keys.** Every user adds their own Google Gemini key in Settings → API Keys. It is the only AI provider and powers matching, answers, embeddings, and starter FAQs. |
+| AI keys | n/a | **No server-wide AI keys.** Every user adds their own Google Gemini key in **Settings → API Keys**. It is the only AI provider and powers matching, answers, embeddings, moderation, analytics, Smart FAQ drafting, and starter FAQs. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See "Connecting channels". |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See [Connecting channels](#connecting-channels-discord--telegram). |
 | `TELEGRAM_BOT_TOKEN` | no | Legacy fallback bot token. Not needed — users paste their own @BotFather token in the dashboard. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | no | Not needed right now — Slack is **coming soon** (backend support is kept in the repo). |
 
@@ -151,15 +206,19 @@ The server refuses to start if `MONGO_URI` or `JWT_SECRET` is missing, and will 
 
 Both flows use the same configured sender, and both use HTTPS so they work on Render Free. Provider priority is **Resend → Brevo → SMTP**. Leave higher-priority keys empty to use a lower-priority option.
 
-- **Best deliverability: Resend with a verified domain.** Create a key at [resend.com](https://resend.com), add your domain (or a subdomain like `send.yourdomain.com`) and its DNS records, then set `RESEND_API_KEY` and `EMAIL_FROM` to an address on that verified domain, for example `Agent-FAQ <noreply@send.yourdomain.com>`.
-- **No domain needed: Brevo with a single verified sender.** Add the admin's email under Brevo → Senders & IPs → Senders, enter the verification code sent to that mailbox, and create an API key. Then set `BREVO_API_KEY` and `EMAIL_FROM` to that exact verified address, for example `Agent-FAQ <admin@example.com>`. This also powers "Forgot password?" emails. The free plan allows about 300 sends/day. Deliverability from a free-mail address (like `@gmail.com`) is weaker than a verified domain, so test carefully before relying on it for real users.
-- **Alternative: SMTP.** Set `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. SMTP is only used when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty, and Render Free blocks outbound SMTP ports.
+- **Best deliverability — Resend with a verified domain.** Create a key at [resend.com](https://resend.com), add your domain (or a subdomain like `send.yourdomain.com`) and its DNS records, then set `RESEND_API_KEY` and `EMAIL_FROM` to an address on that verified domain, for example `Agent-FAQ <noreply@send.yourdomain.com>`.
+- **No domain needed — Brevo with a single verified sender.** Add the admin's email under **Brevo → Senders & IPs → Senders**, enter the verification code sent to that mailbox, and create an API key. Then set `BREVO_API_KEY` and `EMAIL_FROM` to that exact verified address, for example `Agent-FAQ <admin@example.com>`. This also powers "Forgot password?" emails. The free plan allows about 300 sends/day. Deliverability from a free-mail address (like `@gmail.com`) is weaker than a verified domain, so test carefully before relying on it for real users.
+- **Alternative — SMTP.** Set `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. SMTP is only used when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty, and Render Free blocks outbound SMTP ports.
 
 Invitations are sent through the configured verified sender with the inviter's name in the From label and `Reply-To` set to the inviter's account email. Mail providers require sender verification, so the raw From address cannot literally be an arbitrary teammate's personal email address without a verified sender; clicking Reply still goes straight to them.
 
-If email is not configured or delivery fails, the Team page still keeps the pending invitation and shows an amber notice with a **copyable signed invite link** instead of falsely claiming the email was sent. Password reset links are single-use, expire after 30 minutes, are stored only as hashes, and resetting a password revokes every existing session.
+> [!TIP]
+> If email is not configured or delivery fails, the Team page still keeps the pending invitation and shows an amber notice with a **copyable signed invite link** instead of falsely claiming the email was sent.
 
-**Password reset UI is parked for now.** The backend endpoints and reset pages are kept for later, but the login page hides "Forgot password?" and shows a "save your password" reminder on login/signup instead. Direct visits to `/forgot-password` and `/reset-password` redirect to `/login`. Once a verified sender is configured, set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` in Vercel and redeploy to bring the reset UI back.
+Password reset links are single-use, expire after 30 minutes, are stored only as hashes, and resetting a password revokes every existing session.
+
+> [!WARNING]
+> **Password reset UI is parked for now.** The backend endpoints and reset pages are kept for later, but the login page hides "Forgot password?" and shows a "save your password" reminder on login/signup instead. Direct visits to `/forgot-password` and `/reset-password` redirect to `/login`. Once a verified sender is configured, set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` in Vercel and redeploy to bring the reset UI back.
 
 ---
 
@@ -171,7 +230,7 @@ npm run dev
 
 You should see:
 
-```
+```text
 info: 🚀 API Server running in development mode on port 4000
 info: ✅ MongoDB Connected to mongodb://localhost:27017/agentfaq
 ```
@@ -208,7 +267,7 @@ A healthy response looks like this:
 ```
 
 - `vectorDb.exists: false` means no FAQ has been saved yet. Once you add or import a FAQ, its 768-dimensional Gemini embedding is stored on the FAQ document in MongoDB and `points` increases.
-- `vectorDb.status: "uninitialized"` means FAQs exist but none have compatible Gemini embeddings yet - add your Gemini key in Settings → API Keys and run `node scripts/backfill-embeddings.js` (see [Troubleshooting](#troubleshooting)).
+- `vectorDb.status: "uninitialized"` means FAQs exist but none have compatible Gemini embeddings yet — add your Gemini key in **Settings → API Keys** and run `node scripts/backfill-embeddings.js` (see [Troubleshooting](#troubleshooting)).
 - `vectorDb.status: "error"` means MongoDB is disconnected or the health query failed. See [Troubleshooting](#troubleshooting).
 - `missingEmbeddings` counts FAQs with no embedding or an incompatible dimension (for example vectors from an earlier AI provider); they won't match questions until re-embedded.
 
@@ -248,10 +307,14 @@ This is the step that switches the AI from off to on. Agent-FAQ is **Gemini-only
 - understanding and matching questions
 - writing answers from your FAQs
 - generating and comparing FAQ embeddings
-- drafting starter FAQs from an event description
-- categorising new FAQs learned from organizer answers
+- moderating incoming messages
+- generating analytics and learning from organizer answers
+- drafting FAQs from an event paragraph and seeding starter FAQs
 
-### Free tier, quotas, billing and data use
+### Free tier, quotas, billing & data use
+
+> [!IMPORTANT]
+> Google AI Studio's free tier is real, but it is **not unlimited**. Rate limits and quotas are finite, can change, and are shared across every key in the same Google Cloud project. Agent-FAQ surfaces quota and key failures instead of pretending there is no limit.
 
 - Google AI Studio currently offers a free tier, but its **rate limits and quotas are finite and can change**. Heavy traffic or a busy quota window can temporarily limit requests.
 - Limits and billing are tied to the **Google Cloud project** that owns the key, not to individual keys. Creating extra keys in the same project does **not** add quota.
@@ -267,7 +330,7 @@ This is the step that switches the AI from off to on. Agent-FAQ is **Gemini-only
 
 ### Adding it
 
-When you register an organization, the app walks you to an **"Add your Gemini key"** step. You can skip for now, but **AI stays off** until you add a key: onboarding finishes so you aren't stuck, and Settings → API Keys shows what to add.
+When you register an organization, the app walks you to an **"Add your Gemini key"** step. You can skip for now, but **AI stays off** until you add a key: onboarding finishes so you aren't stuck, and **Settings → API Keys** shows what to add.
 
 When you paste a key, the server **verifies it live against Google before saving it**. Invalid keys, restricted keys, temporary outages, and quota/rate-limit failures are reported immediately.
 
@@ -277,13 +340,15 @@ When you paste a key, the server **verifies it live against Google before saving
 - Marked `select: false` in the database, so it can't leak into an ordinary query
 - **Never sent back to the browser** — not even masked-and-returned
 - Decrypted only at the moment of an AI call for that same user
-- There is **no server-wide `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or other shared AI key fallback**
 
-### Embeddings and re-embedding existing data
+> [!CAUTION]
+> There is **no server-wide `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or other shared AI key fallback**. Every AI operation uses the acting user's own saved Gemini key.
+
+### Embeddings & re-embedding existing data
 
 FAQ and unknown-question embeddings use Gemini's `gemini-embedding-001` with **768 dimensions** and task-specific retrieval vectors for documents vs. queries. They are stored on the MongoDB documents and searched with cosine similarity — no separate vector database is required.
 
-Vectors created by an earlier AI provider have a different dimension/model and are **not compatible**. They are ignored for matching and counted as `missingEmbeddings` in `/health` until regenerated. After each event manager has saved their own Gemini key in Settings → API Keys, run:
+Vectors created by an earlier AI provider have a different dimension/model and are **not compatible**. They are ignored for matching and counted as `missingEmbeddings` in `/health` until regenerated. After each event manager has saved their own Gemini key in **Settings → API Keys**, run:
 
 ```bash
 node scripts/backfill-embeddings.js
@@ -295,7 +360,8 @@ node scripts/backfill-embeddings.js
 - Documents whose manager has no saved Gemini key are skipped and reported.
 - If Gemini returns a rate-limit/quota error, the script stops early with guidance instead of failing every remaining document.
 
-`seed.js` is a separate one-off developer helper: it may read `GEMINI_API_KEY` from **your shell** when you run it yourself. The live API never reads that variable.
+> [!NOTE]
+> `seed.js` is a separate one-off developer helper: it may read `GEMINI_API_KEY` from **your shell** when you run it yourself. The live API never reads that variable.
 
 If you previously set `GEMINI_API_KEY` or `GOOGLE_API_KEY` in Render/Vercel, delete them. They are ignored by the running API and keeping them around only makes it look like the server might pay for user traffic.
 
@@ -303,50 +369,44 @@ If you previously set `GEMINI_API_KEY` or `GOOGLE_API_KEY` in Render/Vercel, del
 
 ## Connecting channels (Discord & Telegram)
 
-**Live now:** Discord and Telegram. **Coming soon:** Slack and the web widget — both
-cards appear on the Integrations page with a "Coming soon" badge and cannot be
-connected yet (their backend code stays in the repo for when they ship).
+**Live now:** Discord and Telegram. **Coming soon:** Slack and the web widget — both cards appear on the **Integrations** page with a "Coming soon" badge and cannot be connected yet (their backend code stays in the repo for when they ship).
 
-This is the **Integrations** page in the dashboard. A user clicks **Connect**,
-approves the provider's own screen (or pastes a Telegram bot token), and lands
-back on your site with the button showing *Connected*. The page also shows the
-step-by-step guide (with screenshots) right inside each channel card.
+| Channel | Status | How it connects |
+|---------|--------|-----------------|
+| **Discord** | 🟢 Live | One-click OAuth — pick a server and approve minimal permissions |
+| **Telegram** | 🟢 Live | Paste a bot token from @BotFather |
+| **Slack** | 🟡 Coming soon | OAuth card is hidden behind "Coming soon" |
+| **Web widget** | 🟡 Coming soon | Script-tag embed, hidden behind "Coming soon" |
 
-```
-Dashboard                Your API                  Discord                  Back to your site
-   │                        │                         │                         │
-   │ POST /api/oauth/       │                         │                         │
-   │   discord/connect      │                         │                         │
-   │───────────────────────►│                         │                         │
-   │  { authorizeUrl }      │                         │                         │
-   │◄───────────────────────│                         │                         │
-   │                                                                          │
-   │  browser goes straight to Discord ─────────────────────────────────────► │
-   │                                            user picks server             │
-   │                                            and approves permissions      │
-   │                                                                          │
-   │  ◄───────────────────────────────────────────────────────────────────────┤
-   │      GET /api/oauth/discord/callback?code=…&state=…                      │
-   │                        │  verify state, swap code for a token,           │
-   │                        │  store it encrypted, start the bot              │
-   │  ◄──────────────────────────────────────────────────────────────────────┤
-   │      302 → /dashboard/integrations?connected=discord                     │
+This is the **Integrations** page in the dashboard. A user clicks **Connect**, approves the provider's own screen (or pastes a Telegram bot token), and lands back on your site with the button showing *Connected*. The page also shows the step-by-step guide (with screenshots) right inside each channel card.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as Dashboard
+    participant API as Agent-FAQ API
+    participant Discord
+
+    User->>UI: Click Connect
+    UI->>API: POST /api/oauth/discord/connect
+    API-->>UI: { authorizeUrl }
+    UI->>Discord: Redirect to authorization URL
+    User->>Discord: Pick server & approve permissions
+    Discord->>API: GET /api/oauth/discord/callback?code=…&state=…
+    API->>API: Verify state, swap code for token, encrypt & store, start bot
+    API-->>User: 302 → /dashboard/integrations?connected=discord
 ```
 
 Only **one** redirect, straight to the provider. Nothing is copied around by hand.
 
 ### Replies stay in the app they came from
 
-When a message arrives from Discord or Telegram, the reply is sent through
-**that same platform's adapter only**, back to the **same channel/chat** the
-message came from:
+When a message arrives from Discord or Telegram, the reply is sent through **that same platform's adapter only**, back to the **same channel/chat** the message came from:
 
 - **Telegram** message in chat `X` → reply goes to Telegram chat `X`. Never to Discord.
 - **Discord** message in channel `Y` → reply goes to Discord channel `Y`. Never to Telegram.
-- Human replies from the Live Inbox and "Answer from Organizer" notifications use
-  the same source-platform adapter and destination.
-- If the originating platform is disconnected, the reply is not sent to any other
-  platform as a fallback.
+- Human replies from the Live Inbox and "Answer from Organizer" notifications use the same source-platform adapter and destination.
+- If the originating platform is disconnected, the reply is not sent to any other platform as a fallback.
 
 This behaviour is covered by `tests/replyRouting.test.js`.
 
@@ -364,40 +424,26 @@ This behaviour is covered by `tests/replyRouting.test.js`.
 **Discord**
 
 1. Click **Connect Discord** → you're taken to Discord's authorization page.
-2. Sign in and **pick the server** where the bot should answer (you need
-   *Manage Server* permission on that server).
+2. Sign in and **pick the server** where the bot should answer (you need *Manage Server* permission on that server).
 3. Click **Authorize** to grant View Channels, Send Messages and Read Message History.
-4. You return as **Connected**. Send a question in any channel (or use the
-   channel picker to restrict it) — the reply is posted in that same channel only.
+4. You return as **Connected**. Send a question in any channel (or use the channel picker to restrict it) — the reply is posted in that same channel only.
 
 **Telegram**
 
 1. Open Telegram, chat with **@BotFather**, send `/newbot` and follow the prompts.
 2. Copy the HTTP API token BotFather gives you (keep it private).
-3. Click **Connect** on the Telegram card, paste the token and verify. We check
-   it live against Telegram before saving it.
-4. Create a Telegram group for FAQ questions (or use an existing one), then add
-   your bot: **Group → Add Members → search the bot's @username → Add**.
-5. Open **@BotFather** again, send `/setprivacy`, choose your bot, and tap
-   **Disable**. This is what lets the bot read normal group messages instead of
-   only commands and @mentions.
-6. Telegram applies the privacy change when the bot rejoins. **Remove the bot
-   from the group and add it again**, or promote it:
-   **Group Info → Administrators → Add Admin → select your bot**. Admin bots
-   receive every message.
-7. Send a question in the group **without @mentioning the bot**. The reply comes
-   back in that same group only. If it still only answers mentions, privacy mode
-   is still on or the bot is not an admin — repeat steps 5–6.
+3. Click **Connect** on the Telegram card, paste the token and verify. We check it live against Telegram before saving it.
+4. Create a Telegram group for FAQ questions (or use an existing one), then add your bot: **Group → Add Members → search the bot's @username → Add**.
+5. Open **@BotFather** again, send `/setprivacy`, choose your bot, and tap **Disable**. This is what lets the bot read normal group messages instead of only commands and @mentions.
+6. Telegram applies the privacy change when the bot rejoins. **Remove the bot from the group and add it again**, or promote it: **Group Info → Administrators → Add Admin → select your bot**. Admin bots receive every message.
+7. Send a question in the group **without @mentioning the bot**. The reply comes back in that same group only. If it still only answers mentions, privacy mode is still on or the bot is not an admin — repeat steps 5–6.
 
-> **Why this matters:** Telegram bots have privacy mode enabled by default. With
-> it on, the bot only receives commands and messages that mention it, so it
-> cannot answer ordinary group questions. Disabling privacy mode (or making the
-> bot a group admin) is the exact switch that grants read access.
+> [!IMPORTANT]
+> **Why this matters:** Telegram bots have privacy mode enabled by default. With it on, the bot only receives commands and messages that mention it, so it cannot answer ordinary group questions. Disabling privacy mode (or making the bot a group admin) is the exact switch that grants read access.
 
 ### Setup screenshots
 
-The Integrations page loads these screenshots from `frontend/public/setup/` and
-hides any that are missing (the text steps remain readable on their own).
+The Integrations page loads these screenshots from `frontend/public/setup/` and hides any that are missing (the text steps remain readable on their own).
 
 | File | What it should show |
 |------|---------------------|
@@ -410,43 +456,32 @@ hides any that are missing (the text steps remain readable on their own).
 ### Operator setup: Discord (one-time)
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application**.
-2. **OAuth2** → **Redirects** → add `https://your-api.com/api/oauth/discord/callback`
-   (locally: `http://localhost:4000/api/oauth/discord/callback`).
+2. **OAuth2** → **Redirects** → add `https://your-api.com/api/oauth/discord/callback` (locally: `http://localhost:4000/api/oauth/discord/callback`).
 3. **Bot** → enable **Message Content Intent** (the adapter requests `MessageContent`).
-4. Copy the **Client ID** and **Client Secret** into the backend environment as
-   `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`, then restart the API.
-5. Done — users now get the one-click Connect button. If those env vars are missing,
-   the card shows "Setup required" with the exact redirect URL to copy.
-   The app requests `bot applications.commands` with minimal permissions
-   `68608` (View Channels, Send Messages, Read Message History) — not Administrator.
-   `DISCORD_TOKEN` is only a legacy single-bot fallback and isn't needed.
+4. Copy the **Client ID** and **Client Secret** into the backend environment as `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`, then restart the API.
+5. Done — users now get the one-click Connect button. If those env vars are missing, the card shows "Setup required" with the exact redirect URL to copy.
+
+The app requests `bot applications.commands` with minimal permissions `68608` (View Channels, Send Messages, Read Message History) — not Administrator. `DISCORD_TOKEN` is only a legacy single-bot fallback and isn't needed.
 
 ### Operator setup: Telegram
 
-Telegram needs **no server credentials**. Every user creates their own bot via
-**@BotFather** and pastes the token into the dashboard dialog; the backend
-verifies it with `getMe`, encrypts it, and starts long-polling immediately.
-`TELEGRAM_BOT_TOKEN` is only a legacy fallback and isn't needed.
+Telegram needs **no server credentials**. Every user creates their own bot via **@BotFather** and pastes the token into the dashboard dialog; the backend verifies it with `getMe`, encrypts it, and starts long-polling immediately. `TELEGRAM_BOT_TOKEN` is only a legacy fallback and isn't needed.
 
 ### Channel allow-lists (optional)
 
 After a channel is connected, you can restrict where the bot answers:
 
 - **Discord:** use **All channels / Channels (n)** on the card to pick channels.
-- **Telegram:** save chat IDs through `PUT /api/events/:eventId/integrations/telegram/channels`
-  (e.g. `-1001234567890`).
+- **Telegram:** save chat IDs through `PUT /api/events/:eventId/integrations/telegram/channels` (e.g. `-1001234567890`).
 
-An empty list means **all channels/chats** the bot can see. Changes restart the
-adapter immediately.
+An empty list means **all channels/chats** the bot can see. Changes restart the adapter immediately.
 
 ### Importing FAQs you already wrote
 
-Once **Discord** is connected, **Import FAQs** pulls in questions you've already
-answered there. A *pinned message with a reply* becomes one FAQ: the pin is the
-question, the first reply is the answer.
+Once **Discord** is connected, **Import FAQs** pulls in questions you've already answered there. A *pinned message with a reply* becomes one FAQ: the pin is the question, the first reply is the answer.
 
-**Telegram can't do this.** The Telegram Bot API gives bots no access to chat history —
-there is nothing to read. Slack import is coming later with Slack itself.
+> [!NOTE]
+> **Telegram can't do this.** The Telegram Bot API gives bots no access to chat history — there is nothing to read. Slack import is coming later with Slack itself.
 
 ---
 
@@ -459,7 +494,10 @@ Two servers run at once, so they use different ports:
 | **3000** | The website you look at | `cd frontend && npm run dev` |
 | **4000** | The API the website talks to | `npm run dev` |
 
-Running both on 3000 is the single most common setup mistake — the second one fails to start, and the first ends up calling itself. If you change one port, change it in three places:
+> [!WARNING]
+> Running both on `3000` is the single most common setup mistake — the second one fails to start, and the first ends up calling itself.
+
+If you change one port, change it in three places:
 
 | What | Where |
 |------|-------|
@@ -597,41 +635,27 @@ EMAIL_FROM=Agent-FAQ <noreply@your-verified-domain.com>
 # SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= SMTP_FROM=
 ```
 
-The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com`
-(Vercel → Project Settings → Environment Variables; redeploy after changing it,
-since `NEXT_PUBLIC_*` values are baked in at build time). Password reset UI is
-parked by default; set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` later when
-email delivery is ready.
+The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com` (Vercel → Project Settings → Environment Variables; redeploy after changing it, since `NEXT_PUBLIC_*` values are baked in at build time). Password reset UI is parked by default; set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` later when email delivery is ready.
 
-> Set `CORS_ORIGINS` to your **frontend** URL (no trailing slash). This is the most
-> common production misconfiguration, and it presents as "every API call fails in
-> the browser but works in curl".
+> [!IMPORTANT]
+> Set `CORS_ORIGINS` to your **frontend** URL (no trailing slash). This is the most common production misconfiguration, and it presents as "every API call fails in the browser but works in curl".
 
 ### Deployed channel checklist
 
-1. Deploy the backend to Render (or wherever) and note its public URL, e.g.
-   `https://agent-faq-api.onrender.com`.
+1. Deploy the backend to Render (or wherever) and note its public URL, e.g. `https://agent-faq-api.onrender.com`.
 2. Deploy the frontend to Vercel with `NEXT_PUBLIC_API_URL` pointing at that backend URL.
-3. Backend env: set `CORS_ORIGINS` and `FRONTEND_URL` to your Vercel URL, plus
-   `MONGO_URI`, `JWT_SECRET`, and `REDIS_URL`. FAQ embeddings are stored in MongoDB,
-   so there is no separate vector database to configure.
+3. Backend env: set `CORS_ORIGINS` and `FRONTEND_URL` to your Vercel URL, plus `MONGO_URI`, `JWT_SECRET`, and `REDIS_URL`. FAQ embeddings are stored in MongoDB, so there is no separate vector database to configure.
 4. **Discord (one-time operator step):**
-   - Discord Developer Portal → your app → **OAuth2 → Redirects** → add
-     `https://<your-backend>/api/oauth/discord/callback`.
+   - Discord Developer Portal → your app → **OAuth2 → Redirects** → add `https://<your-backend>/api/oauth/discord/callback`.
    - **Bot → Message Content Intent** → enable.
    - Render env → add `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` → save/redeploy.
-   - Open your deployed app → **Integrations**. The Discord card should show the
-     normal **Connect** button (if the credentials are missing it shows
-     "Setup required" with the exact callback URL to copy).
-5. **Telegram:** no server env needed. Users click Connect and paste their
-   @BotFather token in the dialog.
-6. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, and the web
-   widget need **nothing** right now — both are marked "Coming soon" in the UI.
+   - Open your deployed app → **Integrations**. The Discord card should show the normal **Connect** button (if the credentials are missing it shows "Setup required" with the exact callback URL to copy).
+5. **Telegram:** no server env needed. Users click Connect and paste their @BotFather token in the dialog.
+6. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, and the web widget need **nothing** right now — both are marked "Coming soon" in the UI.
 
-> **MongoDB Atlas:** allow Render's outbound IPs (or `0.0.0.0/0` for testing) in
-> Atlas → Network Access, and use a dedicated database name in `MONGO_URI`.
-> **Render port:** Render supplies `PORT` automatically; if you use the included
-> [`render.yaml`](./render.yaml), it sets `PORT=10000` and `healthCheckPath: /health`.
+> [!TIP]
+> **MongoDB Atlas:** allow Render's outbound IPs (or `0.0.0.0/0` for testing) in Atlas → Network Access, and use a dedicated database name in `MONGO_URI`.
+> **Render port:** Render supplies `PORT` automatically; if you use the included [`render.yaml`](./render.yaml), it sets `PORT=10000` and `healthCheckPath: /health`.
 
 ### Everything with Docker
 
@@ -645,7 +669,7 @@ The website is then on **http://localhost**.
 
 ## Project layout
 
-```
+```text
 Agent-FAQ/
 ├── adapters/          Channel bots (Discord + Telegram live; Slack kept for "coming soon")
 ├── config/            Environment validation, Swagger
@@ -654,14 +678,16 @@ Agent-FAQ/
 ├── middleware/        Auth, validation, error handling
 ├── models/            MongoDB schemas
 ├── routes/            API endpoints
+├── scripts/
+│   └── backfill-embeddings.js  Re-embed existing FAQs + unknown questions
 ├── services/
-│   ├── ai.js          Gemini event-intro and starter-FAQ drafting
+│   ├── ai.js          Shared Gemini FAQ drafting + event-intro helpers
 │   ├── embedding.js   768-dim Gemini vector generation + normalization
 │   ├── gemini.js      Per-user Gemini chat model + friendly error mapping
 │   ├── geminiKey.js   Encrypted per-user Gemini key verification/storage
 │   ├── langgraph/     The four AI agents
 │   └── vectorStore.js MongoDB FAQ embedding search + health
-├── utils/             Logger, crypto, helpers
+├── utils/             Logger, crypto, helpers, question normalization
 ├── server.js          API entry point
 └── tests/             Test suite
 ```
@@ -707,8 +733,7 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 
 ### Channel integrations
 
-> Connecting uses a browser redirect, so `eventId` goes in the **body** — not the path.
-> Only status reads are nested under the event.
+> Connecting uses a browser redirect, so `eventId` goes in the **body** — not the path. Only status reads are nested under the event.
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -725,10 +750,7 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 | GET | `/api/events/:id/integrations/:platform/import-sources` | Channels available to import from |
 | POST | `/api/events/:id/integrations/:platform/import-faqs` | Import pinned Q&A as FAQs |
 
-`:platform` is `discord` and `telegram` in the UI today; `slack` routes remain in the
-backend for the upcoming Slack launch. Import endpoints only work for Discord today.
-Web widget routes (`/api/widget/...`) also remain in the backend but are hidden behind
-"Coming soon".
+`:platform` is `discord` and `telegram` in the UI today; `slack` routes remain in the backend for the upcoming Slack launch. Import endpoints only work for Discord today. Web widget routes (`/api/widget/...`) also remain in the backend but are hidden behind "Coming soon".
 
 ### FAQs
 
@@ -770,18 +792,19 @@ Web widget routes (`/api/widget/...`) also remain in the backend but are hidden 
 | `npm run dev` | Start the API |
 | `npm run build:frontend` | Build the dashboard for production |
 | `npm test` | Run the test suite |
-| `node scripts/backfill-embeddings.js` | Regenerate embeddings for existing FAQs |
+| `node scripts/backfill-embeddings.js` | Regenerate embeddings for existing FAQs and unknown questions |
 | `docker compose up -d` | Start MongoDB and Redis |
+
+> If Jest hangs in your environment, run `npm test -- --runInBand --forceExit`.
 
 ---
 
 ## Known limitations
 
-- **Slack and the web widget are coming soon** — both appear as "Coming soon" on the
-  Integrations page and cannot be connected right now. Discord and Telegram are live.
+- **Slack and the web widget are coming soon** — both appear as "Coming soon" on the Integrations page and cannot be connected right now. Discord and Telegram are live.
 - **Telegram FAQ import** — Telegram bots get no access to chat history through the Bot API, so there is nothing to import. Add Telegram FAQs by hand.
 - **Telegram needs a token, not a click** — unlike Discord, Telegram offers no bot OAuth screen, so connecting it means pasting a token from @BotFather. This is a Telegram limitation, not a design choice.
-- **One provider app for Discord** — the Discord OAuth app is configured once by the operator via `DISCORD_CLIENT_ID/SECRET`; users then connect their own servers with one click. Each user's server connection is stored per event and replies stay in the channel that asked.
+- **One provider app for Discord** — the Discord OAuth app is configured once by the operator via `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`; users then connect their own servers with one click. Each user's server connection is stored per event and replies stay in the channel that asked.
 - **Safari and session cookies** — cross-site refresh cookies can be blocked by Safari's ITP. Chrome, Firefox, and Edge are unaffected. Affected users just sign in again.
 - **Single-process OAuth state** — the one-time connection tokens are held in memory, so a server restart mid-connection (or running more than one API instance) invalidates a flow already in progress. Users just click Connect again.
 
@@ -791,4 +814,8 @@ Web widget routes (`/api/widget/...`) also remain in the backend but are hidden 
 
 MIT — see [LICENSE](./LICENSE).
 
-Built by [Daksh Nayak](https://github.com/DakshN07) and [Ayush Burde](https://github.com/AyushBurde).
+<div align="center">
+  <sub>Built by <a href="https://github.com/DakshN07">Daksh Nayak</a> and <a href="https://github.com/AyushBurde">Ayush Burde</a>.</sub>
+  <br />
+  <sub>For event teams who would rather answer the same question zero times.</sub>
+</div>
