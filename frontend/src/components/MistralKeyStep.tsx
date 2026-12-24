@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
  */
 
 const MISTRAL_KEYS_URL = "https://console.mistral.ai/api-keys";
+const MISTRAL_BILLING_URL = "https://console.mistral.ai/billing";
 
 type Props = {
   /** Called when the step is finished and the user chooses to continue. */
@@ -135,7 +136,7 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
         </h3>
         <p className="text-xs text-gray-400 leading-relaxed">
           Agent-FAQ uses <span className="text-gray-300">Mistral AI</span> to understand questions and
-          match them to your FAQs. Add your free API key to switch the AI on.
+          match them to your FAQs. Add your Mistral API key to switch the AI on.
         </p>
       </div>
 
@@ -144,7 +145,24 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
         <li className="flex gap-2">
           <span className="text-purple-400 font-semibold">1.</span>
           <span>
-            Create a free account and grab a key at{" "}
+            Create an account, add a payment method, and enable{" "}
+            <span className="text-gray-300">pay-as-you-go with prepaid credits</span> at{" "}
+            <a
+              href={MISTRAL_BILLING_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-purple-400 hover:text-purple-300 underline inline-flex items-center gap-1"
+            >
+              console.mistral.ai/billing
+              <ExternalLink className="w-3 h-3" />
+            </a>
+            . Mistral&apos;s Free mode does not include API usage.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <span className="text-purple-400 font-semibold">2.</span>
+          <span>
+            Grab a key at{" "}
             <a
               href={MISTRAL_KEYS_URL}
               target="_blank"
@@ -154,11 +172,8 @@ export function MistralKeyStep({ onDone, skippable = true }: Props) {
               console.mistral.ai/api-keys
               <ExternalLink className="w-3 h-3" />
             </a>
+            {" "}and click <span className="text-gray-300">Create new key</span>.
           </span>
-        </li>
-        <li className="flex gap-2">
-          <span className="text-purple-400 font-semibold">2.</span>
-          <span>Click <span className="text-gray-300">Create new key</span>, give it any name.</span>
         </li>
         <li className="flex gap-2">
           <span className="text-purple-400 font-semibold">3.</span>

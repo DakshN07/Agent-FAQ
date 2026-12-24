@@ -64,7 +64,7 @@ Open **http://localhost:3000**, create an account, and paste your AI key when as
 |------|---------|-----|
 | [Node.js](https://nodejs.org) | 18 or newer | Runs the backend and frontend |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | any | Runs MongoDB and Redis - saves you installing them by hand |
-| A [Mistral](https://mistral.ai) account | free tier | The AI that answers questions. You get a free API key. |
+| A [Mistral](https://mistral.ai) account | API billing enabled | The AI that answers questions. Free mode does not include API usage — enable pay-as-you-go with prepaid credits (or a plan that includes API usage). |
 
 You also need Docker's memory to be at least 2 GB (Docker Desktop → Settings → Resources).
 
@@ -248,13 +248,14 @@ The AI matches questions to FAQs by converting both into a numeric "meaning" (an
 
 There are deliberately **no server-wide `MISTRAL_API_KEY` or `GEMINI_API_KEY` variables**. The server stores each user's key encrypted and only decrypts it for that user's request. The operator never spends their own tokens on consumer traffic, no matter how many users sign up.
 
-Mistral's free tier is more than enough to evaluate this project.
+Mistral's **Free mode does not include API usage**. In [Mistral Console](https://console.mistral.ai) enable **pay-as-you-go with prepaid credits** or move to a plan that includes API usage. Otherwise API keys return **HTTP 402 (code 2314)** even while the Studio usage meter shows 0%.
 
 ### Getting it
 
 1. Sign up at [mistral.ai](https://mistral.ai)
-2. Go to the [API keys page](https://console.mistral.ai/api-keys)
-3. Click **Create new key**, give it any name, copy it
+2. Open Billing and enable **pay-as-you-go with prepaid credits** (or upgrade to a plan with API usage)
+3. Go to the [API keys page](https://console.mistral.ai/api-keys)
+4. Click **Create new key**, give it any name, copy it
 
 ### Adding it
 

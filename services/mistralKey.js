@@ -86,7 +86,7 @@ async function verifyKey(apiKey) {
       return {
         ok: false,
         status,
-        error: 'Mistral needs credits or an active billing plan for this account (HTTP 402). Add billing/credits at console.mistral.ai, then try again.',
+        error: 'Mistral HTTP 402 (code 2314): API usage is not included in Free mode. Enable pay-as-you-go with prepaid credits or upgrade your plan at console.mistral.ai, then try again.',
       };
     }
     if (status === 429) {

@@ -14,8 +14,8 @@ describe('Mistral key verification', () => {
     const result = await verifyKey('a'.repeat(32));
 
     expect(result).toMatchObject({ ok: false, status: 402 });
-    expect(result.error).toMatch(/credits|billing/i);
-    expect(result.error).toContain('402');
+    expect(result.error).toMatch(/pay-as-you-go|prepaid credits/i);
+    expect(result.error).toContain('2314');
   });
 
   it('explains rejected API keys', async () => {
