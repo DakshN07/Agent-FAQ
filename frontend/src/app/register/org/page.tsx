@@ -21,6 +21,7 @@ import { readOnboarding, type OnboardingPayload } from "@/lib/onboarding";
 import MistralKeyStep from "@/components/MistralKeyStep";
 import GeminiKeyStep from "@/components/GeminiKeyStep";
 import AuthShell from "@/components/auth/AuthShell";
+import PasswordSaveNote from "@/components/auth/PasswordSaveNote";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { cn } from "@/lib/utils";
@@ -303,6 +304,8 @@ export default function RegisterOrgPage() {
               At least 8 characters. You&apos;ll be registered as the organization admin.
             </p>
           </div>
+
+          <PasswordSaveNote />
 
           <MagneticButton
             type="submit"

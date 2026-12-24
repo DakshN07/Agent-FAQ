@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import AuthShell from "@/components/auth/AuthShell";
+import PasswordSaveNote from "@/components/auth/PasswordSaveNote";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 import { inputClass, labelClass } from "@/components/dashboard/PageChrome";
 import { cn } from "@/lib/utils";
@@ -431,6 +432,8 @@ function InviteContent() {
             </div>
             <p className="mt-2 text-[11px] text-zinc-500">Must be at least 8 characters long.</p>
           </div>
+
+          <PasswordSaveNote />
 
           <MagneticButton
             type="submit"

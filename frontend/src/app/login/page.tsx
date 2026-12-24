@@ -14,7 +14,9 @@ import {
   EyeOff,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { passwordResetEnabled } from "@/lib/features";
 import AuthShell from "@/components/auth/AuthShell";
+import PasswordSaveNote from "@/components/auth/PasswordSaveNote";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 
 export default function LoginPage() {
@@ -110,12 +112,14 @@ export default function LoginPage() {
             <label htmlFor="login-password" className="block text-xs font-medium text-zinc-300">
               Password
             </label>
-            <Link
-              href="/forgot-password"
-              className="text-[11px] font-medium text-indigo-300 transition-colors hover:text-indigo-200"
-            >
-              Forgot password?
-            </Link>
+            {passwordResetEnabled && (
+              <Link
+                href="/forgot-password"
+                className="text-[11px] font-medium text-indigo-300 transition-colors hover:text-indigo-200"
+              >
+                Forgot password?
+              </Link>
+            )}
           </div>
           <div className="relative">
             <Lock
@@ -146,6 +150,8 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
+
+        <PasswordSaveNote />
 
         <MagneticButton
           type="submit"

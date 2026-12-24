@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, redirect } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   Shield,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { passwordResetEnabled } from "@/lib/features";
 import AuthShell from "@/components/auth/AuthShell";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 
@@ -240,6 +241,7 @@ function ResetPasswordContent() {
 }
 
 export default function ResetPasswordPage() {
+  if (!passwordResetEnabled) redirect("/login");
   return (
     <Suspense
       fallback={

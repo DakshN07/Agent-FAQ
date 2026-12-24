@@ -158,6 +158,8 @@ Invitations are sent through the configured verified sender with the inviter's n
 
 If email is not configured or delivery fails, the Team page still keeps the pending invitation and shows an amber notice with a **copyable signed invite link** instead of falsely claiming the email was sent. Password reset links are single-use, expire after 30 minutes, are stored only as hashes, and resetting a password revokes every existing session.
 
+**Password reset UI is parked for now.** The backend endpoints and reset pages are kept for later, but the login page hides "Forgot password?" and shows a "save your password" reminder on login/signup instead. Direct visits to `/forgot-password` and `/reset-password` redirect to `/login`. Once a verified sender is configured, set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` in Vercel and redeploy to bring the reset UI back.
+
 ---
 
 ## Step 3 — Start the backend
@@ -228,6 +230,8 @@ cp .env.example .env.local
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:4000
+# Optional: password reset UI stays hidden until an email sender is ready.
+# NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true
 ```
 
 `NEXT_PUBLIC_API_URL` must point at the **backend** port, not the frontend port.
@@ -542,6 +546,7 @@ Starter FAQ generation calls an AI provider. It now runs in the background and n
 1. Push to GitHub, then import the repo at [vercel.com](https://vercel.com)
 2. Set **Root Directory** to `frontend`
 3. Add `NEXT_PUBLIC_API_URL=https://your-api.onrender.com`
+   - Password reset UI stays parked until you are ready: add `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` later if you want the "Forgot password?" link and reset pages active.
 
 ### Backend → Render
 
@@ -582,7 +587,9 @@ EMAIL_FROM=Agent-FAQ <noreply@your-verified-domain.com>
 
 The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com`
 (Vercel → Project Settings → Environment Variables; redeploy after changing it,
-since `NEXT_PUBLIC_*` values are baked in at build time).
+since `NEXT_PUBLIC_*` values are baked in at build time). Password reset UI is
+parked by default; set `NEXT_PUBLIC_PASSWORD_RESET_ENABLED=true` later when
+email delivery is ready.
 
 > Set `CORS_ORIGINS` to your **frontend** URL (no trailing slash). This is the most
 > common production misconfiguration, and it presents as "every API call fails in

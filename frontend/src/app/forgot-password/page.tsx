@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -12,10 +13,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { passwordResetEnabled } from "@/lib/features";
 import AuthShell from "@/components/auth/AuthShell";
 import { MagneticButton } from "@/components/ui/MotionPrimitives";
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordContent() {
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,4 +170,9 @@ export default function ForgotPasswordPage() {
       </div>
     </AuthShell>
   );
+}
+
+export default function ForgotPasswordPage() {
+  if (!passwordResetEnabled) redirect("/login");
+  return <ForgotPasswordContent />;
 }
