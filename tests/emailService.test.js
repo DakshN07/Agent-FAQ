@@ -11,6 +11,7 @@ const {
 
 const ENV_KEYS = [
   'RESEND_API_KEY',
+  'BREVO_API_KEY',
   'EMAIL_FROM',
   'SMTP_HOST',
   'SMTP_PORT',
@@ -102,6 +103,89 @@ describe('Email service', () => {
     expect(body.html).toContain('Acme &amp; Sons &lt;HQ&gt;');
     expect(body.html).not.toContain('Acme & Sons <HQ>');
     expect(body.text).toContain(result.inviteLink);
+  });
+
+  it('uses Brevo when no Resend key is set, supporting a single verified sender without a domain', async () => {
+    process.env.BREVO_API_KEY = 'xkeysib_test_key';
+    process.env.EMAIL_FROM = 'Agent-FAQ <admin@example.com>';
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ messageId: '<brevo_123@example.com>' }),
+    });
+
+    const result = await sendTeamInvite({
+      to: 'New.Member@Example.com',
+      orgName: 'Acme',
+      eventId: 'event-3',
+      role: 'agent',
+      inviterName: 'Daksh',
+      inviterEmail: 'daksh@example.com',
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      provider: 'brevo',
+      messageId: '<brevo_123@example.com>',
+    });
+    expect(result.inviteLink).toContain('/invite?token=');
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(options.method).toBe('POST');
+    expect(options.headers['api-key']).toBe('xkeysib_test_key');
+    expect(options.headers.Accept).toBe('application/json');
+
+    const body = JSON.parse(options.body);
+    expect(body.sender).toEqual({ name: 'Daksh via Agent-FAQ', email: 'admin@example.com' });
+    expect(body.to).toEqual([{ email: 'New.Member@Example.com' }]);
+    expect(body.replyTo).toEqual({ email: 'daksh@example.com' });
+    expect(body.subject).toContain('Daksh');
+    expect(body.htmlContent).toContain('Accept invitation');
+    expect(body.textContent).toContain('/invite?token=');
+  });
+
+  it('requires EMAIL_FROM for Brevo and prefers Resend when both HTTPS keys are present', () => {
+    process.env.BREVO_API_KEY = 'xkeysib_test_key';
+    expect(getEmailConfig()).toBeNull();
+
+    process.env.EMAIL_FROM = 'Agent-FAQ <admin@example.com>';
+    expect(getEmailConfig()).toMatchObject({
+      provider: 'brevo',
+      apiKey: 'xkeysib_test_key',
+      from: 'Agent-FAQ <admin@example.com>',
+    });
+
+    process.env.RESEND_API_KEY = 're_test_key';
+    expect(getEmailConfig()).toMatchObject({ provider: 'resend' });
+  });
+
+  it('sends a password reset through Brevo and does not leak rejected key details', async () => {
+    process.env.BREVO_API_KEY = 'xkeysib_test_key';
+    process.env.EMAIL_FROM = 'Agent-FAQ <admin@example.com>';
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: 'Key not found: xkeysib_test_key' }),
+    });
+
+    const result = await sendPasswordReset({
+      to: 'member@example.com',
+      name: 'Member',
+      resetLink: 'https://app.example.com/reset-password?token=abc123',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('EMAIL_SEND_FAILED');
+    expect(result.error).toBe('The email provider rejected the message.');
+    expect(result.error).not.toContain('xkeysib_test_key');
+
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    const body = JSON.parse(options.body);
+    expect(body.subject).toBe('Reset your Agent-FAQ password');
+    expect(body.htmlContent).toContain('https://app.example.com/reset-password?token=abc123');
+    expect(body.textContent).toContain('30 minutes');
   });
 
   it('returns a shareable invite link and honest failure when unconfigured', async () => {

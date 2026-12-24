@@ -134,8 +134,9 @@ Everything else already has a working default. The full list, with what each one
 | `PORT` | no | Which port the API listens on. Defaults to `4000`. |
 | `CORS_ORIGINS` | in production | Which website may call the API. Set to your frontend's URL. |
 | `FRONTEND_URL` | in production | Public frontend URL used for OAuth return redirects, invite links, password reset links and emails. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | for email delivery | Sends team invite and password reset emails through Resend's HTTPS API. Recommended for Render. Without them, invites fall back to a copyable signed link and password reset reports that email is not configured. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Alternative SMTP delivery via nodemailer, used only when `RESEND_API_KEY` is empty. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | for email delivery | Sends team invite and password reset emails through Resend's HTTPS API. Requires a verified sending domain; best deliverability. |
+| `BREVO_API_KEY`, `EMAIL_FROM` | for email delivery without a domain | No-domain HTTPS alternative. Sends team invites and password resets through Brevo using a single verified sender email (for example the admin's email). Requires `EMAIL_FROM` to match the exact Brevo-verified address; free plan allows about 300 sends/day. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | no | Alternative SMTP delivery via nodemailer, used only when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty. |
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
 | AI keys | n/a | **No server-wide AI keys.** Every user adds their own Mistral key (required) and optional free Gemini key in Settings → API Keys. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
@@ -147,12 +148,13 @@ The server refuses to start if `MONGO_URI` or `JWT_SECRET` is missing, and will 
 
 ### Email delivery for team invites and password resets
 
-Team invitations and "Forgot password?" emails need one email provider:
+Both flows use the same configured sender, and both use HTTPS so they work on Render Free. Provider priority is **Resend → Brevo → SMTP**. Leave higher-priority keys empty to use a lower-priority option.
 
-- **Recommended: Resend (HTTPS, works on Render).** Create a key at [resend.com](https://resend.com), verify your sending domain, then set `RESEND_API_KEY` and `EMAIL_FROM` (for example `Agent-FAQ <noreply@yourdomain.com>`).
-- **Alternative: SMTP.** Set `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. SMTP is only used when `RESEND_API_KEY` is empty.
+- **Best deliverability: Resend with a verified domain.** Create a key at [resend.com](https://resend.com), add your domain (or a subdomain like `send.yourdomain.com`) and its DNS records, then set `RESEND_API_KEY` and `EMAIL_FROM` to an address on that verified domain, for example `Agent-FAQ <noreply@send.yourdomain.com>`.
+- **No domain needed: Brevo with a single verified sender.** Add the admin's email under Brevo → Senders & IPs → Senders, enter the verification code sent to that mailbox, and create an API key. Then set `BREVO_API_KEY` and `EMAIL_FROM` to that exact verified address, for example `Agent-FAQ <admin@example.com>`. This also powers "Forgot password?" emails. The free plan allows about 300 sends/day. Deliverability from a free-mail address (like `@gmail.com`) is weaker than a verified domain, so test carefully before relying on it for real users.
+- **Alternative: SMTP.** Set `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. SMTP is only used when both `RESEND_API_KEY` and `BREVO_API_KEY` are empty, and Render Free blocks outbound SMTP ports.
 
-Invitations are sent through Agent-FAQ's verified sender with the inviter's name in the From label and `Reply-To` set to the inviter's account email. Mail providers require sender-domain verification, so the raw From address cannot literally be an arbitrary teammate's personal email address; clicking Reply still goes straight to them.
+Invitations are sent through the configured verified sender with the inviter's name in the From label and `Reply-To` set to the inviter's account email. Mail providers require sender verification, so the raw From address cannot literally be an arbitrary teammate's personal email address without a verified sender; clicking Reply still goes straight to them.
 
 If email is not configured or delivery fails, the Team page still keeps the pending invitation and shows an amber notice with a **copyable signed invite link** instead of falsely claiming the email was sent. Password reset links are single-use, expire after 30 minutes, are stored only as hashes, and resetting a password revokes every existing session.
 
@@ -566,10 +568,15 @@ DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
 
 # No AI keys here on purpose. Every user brings their own Mistral/Gemini key.
 SENTRY_DSN=<error tracking>
-# Email delivery - choose Resend (recommended on Render) or SMTP
+# Email delivery - both team invites and password resets use this sender
+# Priority: Resend -> Brevo -> SMTP. Leave higher-priority keys empty.
+#
+# Best deliverability (requires a verified domain):
 RESEND_API_KEY=<Resend API key>
+# No-domain option (Brevo single verified sender - EMAIL_FROM must match it):
+# BREVO_API_KEY=
 EMAIL_FROM=Agent-FAQ <noreply@your-verified-domain.com>
-# Alternative SMTP (only used when RESEND_API_KEY is empty)
+# Alternative SMTP (only used when RESEND_API_KEY and BREVO_API_KEY are empty):
 # SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= SMTP_FROM=
 ```
 

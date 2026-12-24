@@ -44,10 +44,13 @@ services:
       # Slack is coming soon — add SLACK_CLIENT_ID / SLACK_CLIENT_SECRET /
       # SLACK_SIGNING_SECRET only when Slack ships in the UI.
       # --- Email (team invites + password resets) ---
-      # Resend HTTPS API is recommended because it works on hosts that block
-      # outbound SMTP. Leave RESEND_API_KEY empty to use a copyable invite link
-      # fallback; configure the SMTP_* vars only for the SMTP alternative.
+      # Both flows use the same provider. Resend and Brevo use HTTPS, which
+      # works on Render Free. Priority: Resend -> Brevo -> SMTP.
+      # Leave RESEND_API_KEY empty if you are using Brevo without a domain.
+      # Brevo requires EMAIL_FROM to match a verified sender address.
       - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
         sync: false
       - key: EMAIL_FROM
         sync: false

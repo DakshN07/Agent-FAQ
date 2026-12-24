@@ -41,12 +41,18 @@ function formatFrom(from, displayName) {
 
 /**
  * Email delivery is configured exclusively through environment variables.
- * Resend is preferred in production because it uses HTTPS (port 443), which
- * works on hosts that block outbound SMTP ports. Raw SMTP remains supported.
+ * Resend and Brevo both use HTTPS (port 443), which works on hosts that block
+ * outbound SMTP ports. Raw SMTP remains supported.
+ *
+ * Provider priority: Resend, then Brevo, then SMTP.
+ * - Resend requires a verified sending domain.
+ * - Brevo supports verifying a single sender address, so it works without
+ *   owning a domain.
  */
 function getEmailConfig() {
   const from = (process.env.EMAIL_FROM || process.env.SMTP_FROM || '').trim();
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
 
   if (resendKey) {
     return {
@@ -55,6 +61,15 @@ function getEmailConfig() {
       // Resend's onboarding sender is accepted for quick tests. For real
       // traffic, set EMAIL_FROM to an address on a verified domain.
       from: from || 'Agent-FAQ <onboarding@resend.dev>',
+    };
+  }
+
+  if (brevoKey && from) {
+    return {
+      provider: 'brevo',
+      apiKey: brevoKey,
+      // Brevo requires EMAIL_FROM to match a verified sender address.
+      from,
     };
   }
 
@@ -94,7 +109,7 @@ async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
     return {
       ok: false,
       code: 'EMAIL_NOT_CONFIGURED',
-      error: 'Email delivery is not configured. Add RESEND_API_KEY + EMAIL_FROM, or SMTP_HOST/SMTP_USER/SMTP_PASS.',
+      error: 'Email delivery is not configured. Add RESEND_API_KEY or BREVO_API_KEY with EMAIL_FROM, or SMTP_HOST/SMTP_USER/SMTP_PASS.',
     };
   }
 
@@ -140,6 +155,62 @@ async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
       }
 
       return { ok: true, provider: 'resend', messageId: payload?.id || null };
+    }
+
+    if (cfg.provider === 'brevo') {
+      const sender = splitAddress(from);
+      const reply = replyTo ? splitAddress(replyTo) : null;
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: {
+            name: sender.name || oneLine(fromName) || 'Agent-FAQ',
+            email: sender.address,
+          },
+          to: recipients.map((email) => ({ email })),
+          subject: safeSubject,
+          htmlContent: html,
+          textContent: text,
+          ...(reply?.address
+            ? {
+                replyTo: {
+                  email: reply.address,
+                  ...(reply.name ? { name: reply.name } : {}),
+                },
+              }
+            : {}),
+        }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        console.error(
+          `[email] Brevo rejected the request (${response.status}): ${oneLine(payload?.message || payload?.error || 'unknown error')}`
+        );
+        return {
+          ok: false,
+          code: 'EMAIL_SEND_FAILED',
+          error: 'The email provider rejected the message.',
+        };
+      }
+
+      return {
+        ok: true,
+        provider: 'brevo',
+        messageId: payload?.messageId || payload?.messageIds?.[0] || null,
+      };
     }
 
     const transporter = nodemailer.createTransport({
