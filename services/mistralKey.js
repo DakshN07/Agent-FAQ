@@ -82,8 +82,15 @@ async function verifyKey(apiKey) {
     if (status === 401 || status === 403) {
       return { ok: false, status, error: 'Mistral rejected this key. Check you copied the whole thing.' };
     }
+    if (status === 402) {
+      return {
+        ok: false,
+        status,
+        error: 'Mistral needs credits or an active billing plan for this account (HTTP 402). Add billing/credits at console.mistral.ai, then try again.',
+      };
+    }
     if (status === 429) {
-      return { ok: false, status, error: 'This Mistral account has no credit left, or hit its rate limit.' };
+      return { ok: false, status, error: 'Mistral rate limit reached, or this account has no credit left. Wait a moment and try again.' };
     }
     return { ok: false, status, error: `Mistral returned an unexpected error (HTTP ${status}).` };
   } catch (err) {
