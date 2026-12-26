@@ -434,12 +434,12 @@ This behaviour is covered by `tests/replyRouting.test.js`.
 2. Copy the HTTP API token BotFather gives you (keep it private).
 3. Click **Connect** on the Telegram card, paste the token and verify. We check it live against Telegram before saving it.
 4. Create a Telegram group for FAQ questions (or use an existing one), then add your bot: **Group → Add Members → search the bot's @username → Add**.
-5. Open **@BotFather** again, send `/setprivacy`, choose your bot, and tap **Disable**. This is what lets the bot read normal group messages instead of only commands and @mentions.
+5. Open **@BotFather** again, send `/setprivacy`, choose your bot, and tap **Disable**. With privacy mode on, Telegram only delivers commands and replies to the bot — normal group questions and inline @mentions never reach it.
 6. Telegram applies the privacy change when the bot rejoins. **Remove the bot from the group and add it again**, or promote it: **Group Info → Administrators → Add Admin → select your bot**. Admin bots receive every message.
-7. Send a question in the group **without @mentioning the bot**. The reply comes back in that same group only. If it still only answers mentions, privacy mode is still on or the bot is not an admin — repeat steps 5–6.
+7. Send a normal question in the group **without a command or @mention**. The reply comes back in that same group only. If the bot stays silent, privacy mode is still on or the bot was not re-added/admin — repeat steps 5–6.
 
 > [!IMPORTANT]
-> **Why this matters:** Telegram bots have privacy mode enabled by default. With it on, the bot only receives commands and messages that mention it, so it cannot answer ordinary group questions. Disabling privacy mode (or making the bot a group admin) is the exact switch that grants read access.
+> **Why this matters:** Telegram bots have privacy mode enabled by default. With it on, the bot only receives commands explicitly addressed to it and replies to its own messages — plain group questions and inline `@yourbot` mentions are dropped by Telegram before they reach the server. Disabling privacy mode and re-adding the bot (or making it a group admin) is the exact switch that grants read access.
 
 ### Setup screenshots
 

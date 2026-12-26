@@ -55,7 +55,7 @@ const CHANNEL_PLATFORMS = [
     name: "Telegram",
     platform: "telegram" as const,
     description: "Answer questions from your Telegram bot.",
-    setupHint: "Token from @BotFather. For groups, turn off privacy mode so the bot can read questions.",
+    setupHint: "Token from @BotFather. For groups, turn off privacy mode in @BotFather and re-add the bot so it can read questions.",
     icon: MessageCircle,
     color: "#26A5E4",
     live: true,
@@ -399,6 +399,19 @@ export default function IntegrationsView({
                               {status[app.platform].label}
                             </p>
                           )}
+                          {connected &&
+                            app.platform === "telegram" &&
+                            status?.[app.platform]?.privacyModeEnabled && (
+                              <div className="mt-3 max-w-2xl rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-[11px] leading-relaxed text-amber-100/80">
+                                <span className="font-medium text-amber-200">
+                                  Telegram privacy mode is ON.
+                                </span>{" "}
+                                In groups, Telegram won&apos;t deliver normal questions or inline @mentions to the
+                                bot. Open @BotFather → /setprivacy → choose this bot → Disable, then remove and
+                                re-add the bot to your group (or make it a group admin — admin bots receive every
+                                message). Already changed it? Click the reconnect icon above to re-check.
+                              </div>
+                            )}
                           {platformReason && (
                             <p className="mt-2 text-[11px] text-rose-300">
                               {platformReason === "declined"

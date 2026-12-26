@@ -37,6 +37,8 @@ export type IntegrationState = {
   connectedAt?: string;
   lastError?: string | null;
   runtimeError?: string | null;
+  /** Telegram only: true when BotFather still has privacy mode enabled. */
+  privacyModeEnabled?: boolean;
   /** Channel IDs the bot is allowed to answer in. Empty = all channels. */
   channels?: string[];
 };
@@ -538,14 +540,24 @@ export const api = {
    * commits to it, so a typo isn't discovered after saving.
    */
   async verifyTelegramToken(token: string) {
-    return apiRequest<{ valid: boolean; botUsername: string | null; error?: string }>('/api/oauth/telegram/verify', {
+    return apiRequest<{
+      valid: boolean;
+      botUsername: string | null;
+      error?: string;
+      privacyModeEnabled?: boolean;
+    }>('/api/oauth/telegram/verify', {
       method: 'POST',
       body: JSON.stringify({ token }),
     });
   },
 
   async connectTelegramBot(eventId: string, token: string) {
-    return apiRequest<{ connected: boolean; botUsername: string }>('/api/oauth/telegram/connect', {
+    return apiRequest<{
+      connected: boolean;
+      botUsername: string;
+      privacyModeEnabled?: boolean;
+      warning?: string;
+    }>('/api/oauth/telegram/connect', {
       method: 'POST',
       body: JSON.stringify({ eventId, token }),
     });

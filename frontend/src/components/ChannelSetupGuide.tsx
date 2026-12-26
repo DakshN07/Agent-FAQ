@@ -78,7 +78,7 @@ const GUIDES: Record<
       },
       {
         title: "Turn off privacy mode",
-        body: "Open @BotFather, send /setprivacy, choose your bot, and tap Disable. This is what lets the bot read normal group messages instead of only commands and @mentions.",
+        body: "Open @BotFather, send /setprivacy, choose your bot, and tap Disable. With privacy mode on, Telegram only delivers commands and replies to the bot — normal group questions and inline @mentions never reach it.",
       },
       {
         title: "Re-add the bot (or make it admin)",
@@ -86,7 +86,7 @@ const GUIDES: Record<
       },
       {
         title: "Test it in the group",
-        body: "Send a question in the group without @mentioning the bot. The reply should appear in that same group. If it only answers mentions, privacy mode is still on or the bot is not an admin - repeat the previous two steps.",
+        body: "Send a normal question in the group without a command or @mention. The reply should appear in that same group. If the bot stays silent, privacy mode is still on or the bot was not re-added/admin — repeat the previous two steps.",
         image: "/setup/telegram-chat.png",
         imageAlt: "Telegram group chat with the connected bot answering a question",
       },

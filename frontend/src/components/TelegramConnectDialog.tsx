@@ -32,15 +32,18 @@ export default function TelegramConnectDialog({ eventId, onClose, onConnected }:
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [botName, setBotName] = useState<string | null>(null);
+  const [privacyMode, setPrivacyMode] = useState(false);
 
   const handleVerify = async () => {
     setError(null);
     setBotName(null);
+    setPrivacyMode(false);
     setChecking(true);
     try {
       const res = await api.verifyTelegramToken(token.trim());
       if (res.valid) {
         setBotName(res.botUsername ? `@${res.botUsername}` : null);
+        setPrivacyMode(Boolean(res.privacyModeEnabled));
       } else {
         setError(res.error || "Telegram did not accept that token.");
       }
@@ -147,6 +150,7 @@ export default function TelegramConnectDialog({ eventId, onClose, onConnected }:
                 onChange={(e) => {
                   setToken(e.target.value);
                   setBotName(null);
+                  setPrivacyMode(false);
                   setError(null);
                 }}
                 onKeyDown={(e) => {
@@ -181,6 +185,18 @@ export default function TelegramConnectDialog({ eventId, onClose, onConnected }:
             <span>
               Valid bot: <span className="font-semibold">{botName}</span>
             </span>
+          </div>
+        )}
+
+        {botName && privacyMode && (
+          <div className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-100/85">
+            <p className="font-medium text-amber-200">Telegram privacy mode is ON</p>
+            <p className="mt-1 leading-relaxed">
+              In groups, Telegram won&apos;t deliver normal questions or inline @mentions to this bot. Open{" "}
+              <span className="font-medium text-amber-200">@BotFather → /setprivacy → choose this bot → Disable</span>,
+              then remove and re-add the bot to your group (or make it a group admin). You can connect now and do
+              this after.
+            </p>
           </div>
         )}
 

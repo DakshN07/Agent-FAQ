@@ -290,6 +290,30 @@ describe('Channel connection flow', () => {
       expect(serialised).not.toContain('token');
     });
 
+    itDb('reports a saved but not running connection as connected: true, running: false', async () => {
+      const Integration = require('../models/Integration');
+      await Integration.create({
+        eventId: owner.eventId,
+        platform: 'telegram',
+        isActive: true,
+        meta: { label: 'AgentFAQ_Bot' },
+      });
+
+      const res = await request(app)
+        .get(`/api/events/${owner.eventId}/integrations`)
+        .set(owner.auth);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.telegram).toMatchObject({
+        connected: true,
+        running: false,
+        label: 'AgentFAQ_Bot',
+      });
+      expect(JSON.stringify(res.body)).not.toContain('token');
+
+      await Integration.deleteOne({ eventId: owner.eventId, platform: 'telegram' });
+    });
+
     itDb('refuses non-managers', async () => {
       const res = await request(app)
         .get(`/api/events/${owner.eventId}/integrations`)

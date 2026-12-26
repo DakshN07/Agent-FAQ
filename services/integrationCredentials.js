@@ -96,6 +96,9 @@ function readCredentials(integration) {
 function toPublicJSON(integration, runtime = {}) {
   return {
     platform: integration.platform,
+    // The dashboard keys its Connected state off this boolean. `isActive` is
+    // kept for older records, but the public contract is `connected`.
+    connected: integration.isActive !== false,
     isActive: integration.isActive,
     label: integration.meta?.label || null,
     connectedAt: integration.connectedAt || integration.createdAt,

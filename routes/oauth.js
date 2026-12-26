@@ -175,7 +175,12 @@ router.post('/telegram/connect', authenticate, async (req, res) => {
 
         if (!result.ok) throw new Error(result.error);
 
-        res.json({ connected: true, botUsername: me.data.result.username });
+        res.json({
+            connected: true,
+            botUsername: me.data.result.username,
+            privacyModeEnabled: me.data.result.can_read_all_group_messages === false,
+            ...(result.warning ? { warning: result.warning } : {}),
+        });
     } catch (err) {
         logger.error(`[oauth] telegram connect failed: ${err.message}`);
         res.status(400).json({ error: 'Could not verify that bot token with Telegram.' });
@@ -210,6 +215,11 @@ router.post('/telegram/verify', authenticate, async (req, res) => {
         res.json({
             valid: Boolean(me.data?.ok),
             botUsername: me.data?.result?.username || null,
+            // getMe exposes whether the bot's group privacy mode is disabled.
+            // When this is false, Telegram drops ordinary group messages (and
+            // inline @mentions) before they ever reach the bot.
+            privacyModeEnabled:
+                Boolean(me.data?.ok) && me.data?.result?.can_read_all_group_messages === false,
         });
     } catch {
         res.json({ valid: false, error: 'Could not reach Telegram.' });

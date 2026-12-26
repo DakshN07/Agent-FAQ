@@ -138,9 +138,19 @@ describe('integrationCredentials', () => {
     const serialised = JSON.stringify(publicShape);
     expect(serialised).not.toContain('super-secret-bot-token');
     expect(publicShape.label).toBe('My Server');
+    expect(publicShape.connected).toBe(true);
     // The encrypted bundle exists and is not the raw token.
     expect(bundle.ciphertext).toBeTruthy();
     expect(bundle.ciphertext).not.toContain('super-secret-bot-token');
+  });
+
+  it('reports an inactive or deleted connection as not connected', () => {
+    expect(
+      toPublicJSON({ platform: 'telegram', isActive: false, meta: { label: 'AgentFAQ_Bot' } }).connected
+    ).toBe(false);
+    expect(
+      toPublicJSON({ platform: 'telegram', isActive: true, meta: { label: 'AgentFAQ_Bot' } }).connected
+    ).toBe(true);
   });
 
   it('round-trips credentials through encryption', () => {

@@ -29,7 +29,15 @@ class IntegrationManager extends EventEmitter {
         try {
             const activeIntegrations = await Integration.find({ isActive: true });
             for (const integration of activeIntegrations) {
-                await this.startIntegration(integration);
+                // One broken channel must not prevent every other saved channel
+                // from coming back online after a restart.
+                try {
+                    await this.startIntegration(integration);
+                } catch (err) {
+                    logger.error(
+                        `[IntegrationManager] Failed to restore ${integration.platform} for event ${integration.eventId}: ${err.message}`
+                    );
+                }
             }
             logger.info(`[IntegrationManager] Restored ${this.adapters.size} channel connection(s)`);
         } catch (err) {
@@ -148,11 +156,20 @@ class IntegrationManager extends EventEmitter {
                 continue;
             }
 
+            const adapter = this.adapters.get(key);
+            const running = Boolean(adapter) && adapter.running !== false;
+
             out[platform] = toPublicJSON(record, {
                 // `running` is the honest signal: credentials can be saved while
                 // the socket failed to open, and the user needs to see that.
-                running: this.adapters.has(key),
-                runtimeError: this.errors.get(key) || null,
+                running,
+                runtimeError:
+                    this.errors.get(key) || adapter?.runtimeError || null,
+                // Telegram reports this from getMe; it lets the dashboard warn
+                // that group messages won't arrive until privacy mode is off.
+                ...(typeof adapter?.privacyModeEnabled === 'boolean'
+                    ? { privacyModeEnabled: adapter.privacyModeEnabled }
+                    : {}),
             });
         }
 
