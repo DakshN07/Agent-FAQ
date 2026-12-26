@@ -196,7 +196,7 @@ Everything else already has a working default. The full list, with what each one
 | `REDIS_URL` | no | Shared session store. Leave blank locally. |
 | AI keys | n/a | **No server-wide AI keys.** Every user adds their own Google Gemini key in **Settings → API Keys**. It is the only AI provider and powers matching, answers, embeddings, moderation, analytics, Smart FAQ drafting, and starter FAQs. |
 | `SENTRY_DSN` | no | Error tracking. Optional. |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | for Discord connect | Lets users connect a Discord server with one click. See [Connecting channels](#connecting-channels-discord--telegram). |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_TOKEN` | for Discord connect | All three are required for one-click Discord. OAuth installs the shared bot into the user's server; `DISCORD_TOKEN` is the Bot token that logs the gateway in. See [Connecting channels](#connecting-channels-discord--telegram). |
 | `TELEGRAM_BOT_TOKEN` | no | Legacy fallback bot token. Not needed — users paste their own @BotFather token in the dashboard. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | no | Not needed right now — Slack is **coming soon** (backend support is kept in the repo). |
 
@@ -455,13 +455,17 @@ The Integrations page loads these screenshots from `frontend/public/setup/` and 
 
 ### Operator setup: Discord (one-time)
 
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application**.
-2. **OAuth2** → **Redirects** → add `https://your-api.com/api/oauth/discord/callback` (locally: `http://localhost:4000/api/oauth/discord/callback`).
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application** (or select the existing Agent-FAQ app).
+2. **OAuth2** → **Redirects** → add the **exact** callback URL, e.g. `https://agent-faq.onrender.com/api/oauth/discord/callback` (locally: `http://localhost:4000/api/oauth/discord/callback`). No trailing slash, no `www`, same `http`/`https` scheme as the backend. An unregistered URL is what produces Discord's **Invalid OAuth2 redirect_uri** error.
 3. **Bot** → enable **Message Content Intent** (the adapter requests `MessageContent`).
-4. Copy the **Client ID** and **Client Secret** into the backend environment as `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`, then restart the API.
-5. Done — users now get the one-click Connect button. If those env vars are missing, the card shows "Setup required" with the exact redirect URL to copy.
+4. **Bot** → **Reset Token** → copy the token into the backend environment as `DISCORD_TOKEN`.
+5. **OAuth2** → copy the **Client ID** and **Client Secret** into `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`.
+6. Restart/redeploy the API. The Integrations card shows the exact Redirect URL to copy if anything is missing.
 
-The app requests `bot applications.commands` with minimal permissions `68608` (View Channels, Send Messages, Read Message History) — not Administrator. `DISCORD_TOKEN` is only a legacy single-bot fallback and isn't needed.
+The app requests `bot applications.commands guilds` with minimal permissions `68608` (View Channels, Send Messages, Read Message History) — never Administrator and never the user's identity (`identify`/`email`). `guilds` is what puts the request into Discord's full authorization-code flow: a bot-only link with `response_type=code` and `redirect_uri` is rejected by Discord as an invalid OAuth request.
+
+> [!NOTE]
+> Discord OAuth only installs the bot and tells the backend which server was chosen; Discord does not return a bot token from OAuth. That is why the operator's one shared `DISCORD_TOKEN` is required, and why every event connected to a different server shares one gateway connection while messages are strictly routed by guild id. Connecting the same Discord server to two events is rejected.
 
 ### Operator setup: Telegram
 
@@ -557,6 +561,19 @@ The bot found no FAQ above your threshold. In order of likelihood:
 
 4. **Your threshold is too high** — lower it in Settings.
 
+### Discord says "Invalid OAuth" / "Invalid OAuth2 redirect_uri"
+
+1. **Register the exact callback URL** in the [Discord Developer Portal](https://discord.com/developers/applications) → your app → **OAuth2 → Redirects**. Copy it from the Discord card on the **Integrations** page (for production it should be `https://agent-faq.onrender.com/api/oauth/discord/callback`) — exact scheme, host, path, and no trailing slash.
+2. **Use the same app's credentials** for `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_TOKEN` on Render, then save/redeploy the backend.
+3. **Refresh the deployed frontend.** Old cached links used a bot-only scope with `response_type=code` and were rejected by Discord. The current link includes `scope=bot%20applications.commands%20guilds`; make sure the console/network request shows `guilds` and `%20` separators.
+4. Click **Connect** again from the Integrations card. It navigates in the current tab — no popup/new tab is opened by the app.
+
+### Discord connects but stays "Saved — not running"
+
+- `DISCORD_TOKEN` is missing or invalid on the backend. Copy the Bot token again from **Discord Developer Portal → Bot → Reset Token** into Render and redeploy.
+- **Message Content Intent** is disabled under the app's **Bot** tab.
+- The Discord server is already connected to another event; disconnect it there first (one event per server keeps replies strictly scoped).
+
 ### `Port 4000 is already in use`
 
 Something else is on that port:
@@ -619,6 +636,7 @@ REDIS_URL=<your Redis URL>
 # Discord one-click connect (required for the Discord card to work)
 DISCORD_CLIENT_ID=<Discord Developer Portal → OAuth2 → Client ID>
 DISCORD_CLIENT_SECRET=<Discord Developer Portal → OAuth2 → Client Secret>
+DISCORD_TOKEN=<Discord Developer Portal → Bot → Reset Token → copy>
 
 # No AI keys here on purpose. Every user brings their own Google Gemini key.
 # Never add GEMINI_API_KEY or GOOGLE_API_KEY to this server.
@@ -646,10 +664,11 @@ The frontend also needs `NEXT_PUBLIC_API_URL=https://your-api.onrender.com` (Ver
 2. Deploy the frontend to Vercel with `NEXT_PUBLIC_API_URL` pointing at that backend URL.
 3. Backend env: set `CORS_ORIGINS` and `FRONTEND_URL` to your Vercel URL, plus `MONGO_URI`, `JWT_SECRET`, and `REDIS_URL`. FAQ embeddings are stored in MongoDB, so there is no separate vector database to configure.
 4. **Discord (one-time operator step):**
-   - Discord Developer Portal → your app → **OAuth2 → Redirects** → add `https://<your-backend>/api/oauth/discord/callback`.
+   - Discord Developer Portal → your app → **OAuth2 → Redirects** → add the exact backend callback URL, e.g. `https://agent-faq.onrender.com/api/oauth/discord/callback` (the card on the Integrations page also shows a copy button).
    - **Bot → Message Content Intent** → enable.
+   - **Bot → Reset Token** → put the token in Render as `DISCORD_TOKEN`.
    - Render env → add `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` → save/redeploy.
-   - Open your deployed app → **Integrations**. The Discord card should show the normal **Connect** button (if the credentials are missing it shows "Setup required" with the exact callback URL to copy).
+   - Open your deployed app → **Integrations**. The Discord card should show the normal **Connect** button (if anything is missing it shows "Server setup needed" with the exact env names and redirect URL to copy).
 5. **Telegram:** no server env needed. Users click Connect and paste their @BotFather token in the dialog.
 6. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, and the web widget need **nothing** right now — both are marked "Coming soon" in the UI.
 
@@ -804,7 +823,7 @@ Interactive docs are at **http://localhost:4000/api-docs** (disabled in producti
 - **Slack and the web widget are coming soon** — both appear as "Coming soon" on the Integrations page and cannot be connected right now. Discord and Telegram are live.
 - **Telegram FAQ import** — Telegram bots get no access to chat history through the Bot API, so there is nothing to import. Add Telegram FAQs by hand.
 - **Telegram needs a token, not a click** — unlike Discord, Telegram offers no bot OAuth screen, so connecting it means pasting a token from @BotFather. This is a Telegram limitation, not a design choice.
-- **One provider app for Discord** — the Discord OAuth app is configured once by the operator via `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`; users then connect their own servers with one click. Each user's server connection is stored per event and replies stay in the channel that asked.
+- **One provider app for Discord** — the Discord OAuth app is configured once by the operator via `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`, plus the shared Bot token as `DISCORD_TOKEN`; users then connect their own servers with one click. Each event stores the guild id from OAuth, shares one gateway connection, and only answers messages from its own guild/channel.
 - **Safari and session cookies** — cross-site refresh cookies can be blocked by Safari's ITP. Chrome, Firefox, and Edge are unaffected. Affected users just sign in again.
 - **Single-process OAuth state** — the one-time connection tokens are held in memory, so a server restart mid-connection (or running more than one API instance) invalidates a flow already in progress. Users just click Connect again.
 

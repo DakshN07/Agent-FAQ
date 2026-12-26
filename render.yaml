@@ -30,16 +30,18 @@ services:
       # Settings. Limits and billing stay on each user's Google Cloud project,
       # and the operator never pays for consumer AI usage.
       # --- Channel integrations ---
-      # Discord one-click connect (live): add the Render callback URL in the
-      # Discord Developer Portal and enable Message Content Intent.
+      # Discord one-click connect (live). All three are required: OAuth installs
+      # the shared bot into the selected server, and DISCORD_TOKEN is the Bot
+      # token that authenticates the gateway. Also add the Render callback URL
+      # under Discord Developer Portal -> OAuth2 -> Redirects and enable the
+      # Message Content Intent on the Bot tab.
       - key: DISCORD_CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_SECRET
         sync: false
-      # Telegram needs no server credentials (users paste their own bot token).
-      # Legacy single-bot fallback tokens — not needed for per-user connects.
       - key: DISCORD_TOKEN
         sync: false
+      # Telegram needs no server credentials (users paste their own bot token).
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       # Slack is coming soon — add SLACK_CLIENT_ID / SLACK_CLIENT_SECRET /

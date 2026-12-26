@@ -53,8 +53,22 @@ const clientIdFor = (platform) =>
 const clientSecretFor = (platform) =>
     platform === 'discord' ? process.env.DISCORD_CLIENT_SECRET : process.env.SLACK_CLIENT_SECRET;
 
+// Discord OAuth can add the bot to a server and tell us which one, but it
+// never returns the bot token. The operator supplies the shared Agent-FAQ bot
+// token as DISCORD_TOKEN; it authenticates the gateway and REST calls.
+const envNamesFor = (platform) =>
+    platform === 'discord'
+        ? ['DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET', 'DISCORD_TOKEN']
+        : ['SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET'];
+
 const configReady = (platform) =>
-    Boolean(clientIdFor(platform) && clientSecretFor(platform));
+    platform === 'discord'
+        ? Boolean(
+              process.env.DISCORD_CLIENT_ID &&
+                  process.env.DISCORD_CLIENT_SECRET &&
+                  process.env.DISCORD_TOKEN
+          )
+        : Boolean(clientIdFor(platform) && clientSecretFor(platform));
 
 /** The user must own (or manage) the event they are connecting a channel to. */
 const assertEventManager = async (eventId, userId) => {
@@ -80,9 +94,44 @@ const assertEventManager = async (eventId, userId) => {
  * @returns {Promise<{ ok: boolean, error?: string }>}
  */
 const persistAndStart = async ({ eventId, userId, platform, credentials }) => {
+    if (platform === 'discord') {
+        if (!process.env.DISCORD_TOKEN) {
+            return {
+                ok: false,
+                code: 'discord_not_configured',
+                error: 'DISCORD_TOKEN is not configured on the server.',
+            };
+        }
+        if (!credentials?.guildId) {
+            return {
+                ok: false,
+                code: 'guild_missing',
+                error: 'Discord did not return the server you authorized. Please connect again.',
+            };
+        }
+
+        // One shared bot token can only route messages to one event per guild.
+        // Reject a second event claiming the same server rather than letting
+        // both reply to the same questions.
+        const claimed = await Integration.findOne({
+            eventId: { $ne: eventId },
+            platform: 'discord',
+            isActive: true,
+            'meta.guildId': String(credentials.guildId),
+        });
+        if (claimed) {
+            return {
+                ok: false,
+                code: 'guild_in_use',
+                error: 'That Discord server is already connected to another event. Disconnect it there first.',
+            };
+        }
+        credentials = { ...credentials, token: process.env.DISCORD_TOKEN };
+    }
+
     const { bundle, meta } = prepareForStorage(platform, credentials);
     if (!bundle) {
-        return { ok: false, error: 'The provider did not return a usable token.' };
+        return { ok: false, code: 'no_token', error: 'The provider did not return a usable token.' };
     }
 
     const existing = await Integration.findOne({ eventId, platform });
@@ -261,8 +310,7 @@ router.post('/:platform/connect', authenticate, async (req, res) => {
         return res.status(400).json({ error: 'eventId is required' });
     }
     if (!configReady(platform)) {
-        const envNames =
-            platform === 'discord' ? 'DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET' : 'SLACK_CLIENT_ID / SLACK_CLIENT_SECRET';
+        const envNames = envNamesFor(platform).join(' / ');
         return res.status(503).json({
             error: `${platform} connections aren't configured on this server yet.`,
             hint: `The operator needs to set ${envNames}.`,
@@ -315,10 +363,7 @@ router.get('/:platform/status', authenticate, (req, res) => {
         // Surfaced so the dashboard can tell an admin exactly what redirect
         // URL to register in the provider's app settings.
         callbackUrl: callbackUrl(req, platform),
-        envNames:
-            platform === 'discord'
-                ? ['DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET']
-                : ['SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET'],
+        envNames: envNamesFor(platform),
         webhookUrlTemplate:
             platform === 'slack' ? `${backendOrigin(req)}/api/webhooks/slack/:eventId` : null,
     });
@@ -370,10 +415,17 @@ router.get('/:platform/callback', async (req, res) => {
             code,
             redirectUri: callbackUrl(req, platform),
             codeVerifier,
+            // Advanced Discord bot authorization appends the installed guild.
+            guildIdHint: typeof req.query.guild_id === 'string' ? req.query.guild_id : null,
         });
 
         const result = await persistAndStart({ eventId, userId, platform, credentials });
-        if (!result.ok) throw new Error(result.error);
+        if (!result.ok) {
+            logger.warn(`[oauth] ${platform} connect rejected: ${result.error}`);
+            return res.redirect(
+                returnTo({ connected: 'none', platform, reason: result.code || 'exchange_failed' })
+            );
+        }
 
         logger.info(`[oauth] ${platform} connected to event ${eventId}`);
         res.redirect(returnTo({ connected: platform, ...(result.warning && { warning: 'adapter_degraded' }) }));

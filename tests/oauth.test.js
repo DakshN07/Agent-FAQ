@@ -232,20 +232,28 @@ describe('oauthProviders — authorization URLs', () => {
     expect(permissions & 65536).toBeTruthy();
   });
 
-  it('only requests the `bot` scope on Discord (never the user identity)', () => {
-    const url = new URL(
-      providers.buildAuthorizeUrl('discord', {
-        clientId: 'cid',
-        redirectUri: 'https://api.example.com/api/oauth/discord/callback',
-        state: 's',
-      })
-    );
+  it('uses the extended bot flow on Discord without asking for the user identity', () => {
+    const raw = providers.buildAuthorizeUrl('discord', {
+      clientId: 'cid',
+      redirectUri: 'https://api.example.com/api/oauth/discord/callback',
+      state: 's',
+    });
+    const url = new URL(raw);
 
-    const scope = url.searchParams.get('scope');
-    expect(scope).toContain('bot');
-    expect(scope).not.toContain('identify');
-    expect(scope).not.toContain('email');
+    const scopes = url.searchParams.get('scope').split(' ');
+    expect(scopes).toEqual(expect.arrayContaining(['bot', 'applications.commands', 'guilds']));
+    expect(scopes).not.toContain('identify');
+    expect(scopes).not.toContain('email');
     expect(url.searchParams.get('integration_type')).toBe('0');
+
+    // Discord documents %20-separated scopes. This also guards against a
+    // bot-only callback-less link that Discord rejects as an invalid OAuth
+    // request when response_type/redirect_uri are present.
+    expect(raw).toContain('scope=bot%20applications.commands%20guilds');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'https://api.example.com/api/oauth/discord/callback'
+    );
   });
 
   it('sends PKCE parameters for Discord', () => {
@@ -263,6 +271,81 @@ describe('oauthProviders — authorization URLs', () => {
     expect(url.searchParams.get('code_challenge')).toBe(providers.pkceChallenge(verifier));
     // The verifier itself must never travel in the URL.
     expect(url.searchParams.get('code_verifier')).toBeNull();
+  });
+
+  it('exchanges a Discord code for the shared bot token and guild id, not the expiring OAuth token', async () => {
+    const axios = require('axios');
+    const previous = process.env.DISCORD_TOKEN;
+    process.env.DISCORD_TOKEN = 'shared-bot-token';
+
+    const post = jest.spyOn(axios, 'post').mockResolvedValueOnce({
+      data: {
+        access_token: 'expiring-user-oauth-token',
+        guild: { id: 'guild-123', name: 'Community Server' },
+      },
+    });
+
+    try {
+      const creds = await providers.exchangeCode('discord', {
+        clientId: 'cid',
+        clientSecret: 'secret',
+        code: 'code',
+        redirectUri: 'https://api.example.com/api/oauth/discord/callback',
+        codeVerifier: 'verifier',
+        guildIdHint: 'guild-123',
+      });
+
+      expect(creds).toEqual({
+        token: 'shared-bot-token',
+        guildId: 'guild-123',
+        guildName: 'Community Server',
+      });
+      expect(post.mock.calls[0][0]).toContain('discord.com/api/oauth2/token');
+      const body = post.mock.calls[0][1];
+      expect(body.get('code')).toBe('code');
+      expect(body.get('code_verifier')).toBe('verifier');
+      expect(body.get('redirect_uri')).toBe('https://api.example.com/api/oauth/discord/callback');
+    } finally {
+      post.mockRestore();
+      if (previous === undefined) delete process.env.DISCORD_TOKEN;
+      else process.env.DISCORD_TOKEN = previous;
+    }
+  });
+
+  it('uses the callback guild_id hint and bot token to fill a missing guild name', async () => {
+    const axios = require('axios');
+    const previous = process.env.DISCORD_TOKEN;
+    process.env.DISCORD_TOKEN = 'shared-bot-token';
+
+    const post = jest.spyOn(axios, 'post').mockResolvedValueOnce({
+      data: { access_token: 'expiring-user-oauth-token' },
+    });
+    const get = jest.spyOn(axios, 'get').mockResolvedValueOnce({
+      data: { name: 'Hinted Server' },
+    });
+
+    try {
+      const creds = await providers.exchangeCode('discord', {
+        clientId: 'cid',
+        clientSecret: 'secret',
+        code: 'code',
+        redirectUri: 'https://api.example.com/api/oauth/discord/callback',
+        guildIdHint: 'guild-456',
+      });
+
+      expect(creds).toEqual({
+        token: 'shared-bot-token',
+        guildId: 'guild-456',
+        guildName: 'Hinted Server',
+      });
+      expect(get.mock.calls[0][0]).toContain('/guilds/guild-456');
+      expect(get.mock.calls[0][1].headers.Authorization).toBe('Bot shared-bot-token');
+    } finally {
+      post.mockRestore();
+      get.mockRestore();
+      if (previous === undefined) delete process.env.DISCORD_TOKEN;
+      else process.env.DISCORD_TOKEN = previous;
+    }
   });
 
   it('uses bot_scopes for Slack, not legacy top-level scopes', () => {

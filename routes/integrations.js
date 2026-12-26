@@ -62,6 +62,11 @@ const loadCredentials = async (eventId, platform) => {
             { statusCode: 409 }
         );
     }
+    // Discord's REST calls must use the shared bot token, not a stale saved
+    // OAuth access token from an older connection.
+    if (platform === 'discord' && process.env.DISCORD_TOKEN) {
+        credentials.token = process.env.DISCORD_TOKEN;
+    }
     return credentials;
 };
 

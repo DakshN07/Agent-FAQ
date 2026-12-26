@@ -12,6 +12,7 @@ const mongoose = require('mongoose');
 
 process.env.DISCORD_CLIENT_ID = 'test-discord-client-id';
 process.env.DISCORD_CLIENT_SECRET = 'test-discord-client-secret';
+process.env.DISCORD_TOKEN = 'test-discord-bot-token';
 process.env.SLACK_CLIENT_ID = 'test-slack-client-id';
 process.env.SLACK_CLIENT_SECRET = 'test-slack-client-secret';
 process.env.FRONTEND_URL = 'http://localhost:3000';
@@ -116,6 +117,8 @@ describe('Channel connection flow', () => {
       expect(url.searchParams.get('state')).toBeTruthy();
       expect(url.searchParams.get('code_challenge_method')).toBe('S256');
       expect(url.searchParams.get('redirect_uri')).toContain('/api/oauth/discord/callback');
+      expect(url.searchParams.get('scope')).toContain('guilds');
+      expect(res.body.authorizeUrl).toContain('%20');
     });
 
     itDb('returns a Slack authorize URL carrying a signed state token', async () => {

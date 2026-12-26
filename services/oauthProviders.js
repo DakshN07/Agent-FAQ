@@ -19,8 +19,12 @@ const PLATFORMS = {
     discord: {
         label: 'Discord',
         // "bot applications only" — never ask for the user's identity.
+        // `guilds` keeps this in Discord's full authorization-code flow (a
+        // callback-less bot install with response_type=code + redirect_uri is
+        // rejected by Discord). It also lets us resolve the server the bot
+        // was just added to when the token response omits guild metadata.
         integrationType: 0,
-        scopes: 'bot applications.commands',
+        scopes: 'bot applications.commands guilds',
         // OAuth2 PKCE (RFC 7636) for public clients.
         usePKCE: true,
         authorizeUrl: 'https://discord.com/oauth2/authorize',
@@ -74,7 +78,10 @@ function buildAuthorizeUrl(platform, { clientId, redirectUri, state, codeChallen
         }
     }
 
-    return `${cfg.authorizeUrl}?${params.toString()}`;
+    // Discord documents spaces in `scope` as %20 (URLSearchParams emits `+`,
+    // which mostly works but has historically been rejected by some Discord
+    // authorization endpoints). No other parameter contains a literal `+`.
+    return `${cfg.authorizeUrl}?${params.toString().replace(/\+/g, '%20')}`;
 }
 
 /** S256 PKCE challenge from a verifier. */
@@ -87,10 +94,15 @@ function pkceVerifier() {
 }
 
 /**
- * Exchange an authorization code for tokens.
+ * Exchange an authorization code for credentials.
+ *
+ * Discord never returns a bot token from OAuth. The operator's shared
+ * `DISCORD_TOKEN` is what authenticates the gateway and REST calls; OAuth is
+ * only used to add that bot to the chosen server and tell us its guild id.
+ *
  * @returns {Promise<object>} normalised credentials
  */
-async function exchangeCode(platform, { clientId, clientSecret, code, redirectUri, codeVerifier }) {
+async function exchangeCode(platform, { clientId, clientSecret, code, redirectUri, codeVerifier, guildIdHint }) {
     const cfg = PLATFORMS[platform];
     if (!cfg) throw new Error(`Unsupported OAuth platform: ${platform}`);
 
@@ -136,29 +148,37 @@ async function exchangeCode(platform, { clientId, clientSecret, code, redirectUr
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
 
-    let guild = res.data.guild || {};
+    const botToken = process.env.DISCORD_TOKEN;
+    if (!botToken) {
+        throw new Error('DISCORD_TOKEN is not configured on the server');
+    }
 
-    // The authorize response includes `guild` for a bot install, but not every
-    // Discord flow returns it. Fall back to the guilds the bot just joined so
-    // channel listing / import still has a guild id to work with.
-    if (!guild.id && res.data.access_token) {
+    // Extended bot authorization returns the guild the bot was just added to.
+    // If it is missing, the callback's guild_id hint still identifies it.
+    const guild = res.data.guild && typeof res.data.guild === 'object' ? { ...res.data.guild } : {};
+    const guildId = guild.id || (typeof guildIdHint === 'string' ? guildIdHint : null) || null;
+
+    // Fill in a friendly server name when Discord omitted it from the token
+    // response. The shared bot token can read the guild it just joined.
+    let guildName = guild.name || null;
+    if (guildId && !guildName) {
         try {
-            const guildsRes = await axios.get('https://discord.com/api/v10/users/@me/guilds', {
-                headers: { Authorization: `Bot ${res.data.access_token}` },
+            const guildRes = await axios.get(`https://discord.com/api/v10/guilds/${guildId}`, {
+                headers: { Authorization: `Bot ${botToken}` },
                 timeout: 10000,
             });
-            const guilds = Array.isArray(guildsRes.data) ? guildsRes.data : [];
-            if (guilds.length > 0) guild = guilds[0];
+            guildName = guildRes.data?.name || null;
         } catch {
-            // Non-fatal: the connection still works, only the display name /
-            // channel listing may be unavailable until reconnect.
+            // Non-fatal: the connection still works; the UI can show the id.
         }
     }
 
     return {
-        token: res.data.access_token,
-        guildId: guild.id || null,
-        guildName: guild.name || null,
+        // Never store the expiring OAuth user access token as a bot token: it
+        // cannot authenticate the gateway. Use the operator's bot token.
+        token: botToken,
+        guildId,
+        guildName,
     };
 }
 

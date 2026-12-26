@@ -213,9 +213,10 @@ export default function IntegrationsView({
     setRedirecting(platform);
     try {
       const { authorizeUrl } = await api.beginOAuthConnect(platform, eventId);
-      // Full navigation: the provider consent screen is a different origin.
-      // assign() rather than assigning .href, which React's lint rules treat as
-      // mutating a global.
+      // Full navigation in this tab: the provider consent screen is a
+      // different origin, so we must not open a popup/new tab. Using
+      // location.assign on the same window returns here through history when
+      // the OAuth callback redirects back.
       window.location.assign(authorizeUrl);
     } catch (err: any) {
       setError(err?.message || "Could not start the connection.");
@@ -394,6 +395,36 @@ export default function IntegrationsView({
                           <p className="mt-1 text-[11px] leading-relaxed text-zinc-600">
                             {app.setupHint}
                           </p>
+                          {!needsServerSetup &&
+                            app.platform === "discord" &&
+                            platformConfig?.callbackUrl && (
+                              <div className="mt-2 flex max-w-xl items-center gap-1.5">
+                                <span className="shrink-0 text-[10px] text-zinc-600">
+                                  Redirect URL:
+                                </span>
+                                <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md border border-white/[0.06] bg-black/25 px-2 py-0.5 font-mono text-[10px] text-zinc-500">
+                                  {platformConfig.callbackUrl}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copySetupValue(
+                                      platformConfig.callbackUrl as string,
+                                      `${app.platform}:callback`
+                                    )
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.07] hover:text-zinc-200"
+                                  title="Copy the exact URL to add under Discord Developer Portal → OAuth2 → Redirects"
+                                >
+                                  {copiedSetup === `${app.platform}:callback` ? (
+                                    <Check className="h-3 w-3" strokeWidth={2} />
+                                  ) : (
+                                    <Copy className="h-3 w-3" strokeWidth={1.5} />
+                                  )}
+                                  {copiedSetup === `${app.platform}:callback` ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                            )}
                           {status?.[app.platform]?.label && (
                             <p className="mt-2 truncate font-mono text-[10px] text-zinc-500">
                               {status[app.platform].label}

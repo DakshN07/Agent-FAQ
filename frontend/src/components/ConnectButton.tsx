@@ -39,6 +39,9 @@ const REASONS: Record<string, string> = {
   provider_error: "The provider reported an error. Please try again.",
   forbidden: "You no longer have permission to manage this event.",
   needs_bot_token: "Paste your bot token to finish connecting Telegram.",
+  guild_missing: "Discord didn't return the server you picked. Please click Connect and choose it again.",
+  guild_in_use: "That Discord server is already connected to another event. Disconnect it there first.",
+  discord_not_configured: "Discord isn't fully configured on the server yet. The operator needs to set DISCORD_TOKEN.",
   unsupported: "This platform isn't supported yet.",
 };
 
@@ -81,6 +84,14 @@ export default function ConnectButton({
 
   const handleReconnect = async () => {
     if (!eventId) return;
+    // A degraded Discord record may predate guild-scoped OAuth (or hold an
+    // expired OAuth token). Retrying the old saved credentials cannot fix it;
+    // run the one-click OAuth flow again so the guild id/bot token are fresh.
+    if (platform === "discord" && degraded) {
+      onConnect();
+      return;
+    }
+    // Telegram's reconnect re-checks the saved bot token/lifecycle.
     setError(null);
     setBusy(true);
     try {
@@ -128,7 +139,7 @@ export default function ConnectButton({
           <button
             onClick={handleReconnect}
             disabled={busy}
-            title={degraded ? "Retry connecting" : "Reconnect"}
+            title={degraded ? (platform === "discord" ? "Reconnect with Discord" : "Retry connecting") : "Reconnect"}
             aria-label="Reconnect"
             className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-50 cursor-pointer"
           >

@@ -56,6 +56,14 @@ function prepareForStorage(platform, credentials = {}) {
       : platform === 'slack' ? kept.teamName || kept.teamId
       : platform === 'telegram' ? kept.botUsername || kept.botId
       : null,
+    // Needed to route Discord gateway events to the right event and to stop
+    // two events connecting the same server. Guild ids are public identifiers.
+    ...(platform === 'discord' && kept.guildId
+      ? {
+          guildId: String(kept.guildId),
+          ...(kept.guildName ? { guildName: kept.guildName } : {}),
+        }
+      : {}),
   };
 
   const hasSecret = Boolean(kept.token);
