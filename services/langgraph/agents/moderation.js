@@ -30,7 +30,8 @@ async function moderationNode(state) {
     if (state.eventId) {
       await ModerationEvent.create({
         eventId: state.eventId,
-        userId: state.userId,
+        userId: null,
+        externalUserId: state.userId != null ? String(state.userId) : null,
         conversationId: state.conversationId,
         type: classification,
         text: lastMessage.content,

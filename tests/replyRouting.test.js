@@ -74,6 +74,16 @@ describe('reply routing', () => {
     expect(telegram.sendMessage).toHaveBeenCalledWith('tg-chat-777', 'The answer');
     expect(discord.sendMessage).not.toHaveBeenCalled();
 
+    // External Telegram ids are not Mongo ObjectIds — never cast them into userId.
+    expect(Conversation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: null,
+        externalUserId: 'tg-user-42',
+        platform: 'telegram',
+        channelId: 'tg-chat-777',
+      })
+    );
+
     // Channel traffic uses the event manager's own Gemini key, never a shared key.
     expect(resolveGeminiKey).toHaveBeenCalledWith({ userId: 'owner-1' });
     const invoke = createSupportWorkflow.mock.results[0].value.invoke;
@@ -159,6 +169,27 @@ describe('reply routing', () => {
     expect(telegram.sendMessage).toHaveBeenCalledWith(
       'tg-chat-777',
       expect.stringMatching(/rate-limited|quota/i)
+    );
+  });
+
+  it('still replies in-channel when message handling throws unexpectedly', async () => {
+    Message.create.mockRejectedValueOnce(new Error('simulated database failure'));
+    const telegram = { sendMessage: jest.fn().mockResolvedValue(undefined) };
+    integrationManager.adapters.set('event-1:telegram', telegram);
+
+    const result = await integrationManager.handleIncomingMessage({
+      eventId: 'event-1',
+      sourcePlatform: 'telegram',
+      channelId: 'tg-chat-777',
+      userId: 'tg-user-42',
+      text: 'Will this get a reply?',
+    });
+
+    expect(result.matched).toBe(false);
+    expect(result.answer).toMatch(/error occurred/i);
+    expect(telegram.sendMessage).toHaveBeenCalledWith(
+      'tg-chat-777',
+      expect.stringMatching(/error occurred/i)
     );
   });
 });

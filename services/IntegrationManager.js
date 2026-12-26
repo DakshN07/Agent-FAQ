@@ -192,7 +192,12 @@ class IntegrationManager extends EventEmitter {
             if (!conversation) {
                 conversation = await Conversation.create({
                     eventId,
-                    userId,
+                    // Channel senders are external ids (Telegram numbers,
+                    // Discord snowflakes, browser session ids), not Mongo
+                    // ObjectIds. Storing them in `userId` fails Mongoose casting
+                    // and made every incoming channel message error before reply.
+                    userId: null,
+                    externalUserId: userId != null ? String(userId) : null,
                     platform: sourcePlatform,
                     channelId,
                     status: 'Pending'
@@ -323,7 +328,17 @@ class IntegrationManager extends EventEmitter {
 
         } catch (err) {
             console.error("Error in LangGraph unified message handler:", err);
-            return { matched: false, answer: "An error occurred while processing your message." };
+            const fallback = "An error occurred while processing your message.";
+            // Never leave the user in the originating channel without any reply.
+            try {
+                const adapter = this.getAdapter(eventId, sourcePlatform);
+                if (adapter) {
+                    await adapter.sendMessage(channelId, fallback);
+                }
+            } catch (sendErr) {
+                console.error("Failed to send fallback channel reply:", sendErr?.message || sendErr);
+            }
+            return { matched: false, answer: fallback };
         }
     }
 

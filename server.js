@@ -14,6 +14,11 @@ const swaggerSpecs = require('./config/swagger');
 
 const app = express();
 
+// Render/Vercel terminate TLS at one reverse-proxy hop in front of this app.
+// Without this, Express sees the proxy's internal address as req.ip, so every
+// user shares one rate-limit bucket (and can exhaust it for everybody).
+app.set('trust proxy', 1);
+
 // Initialize Sentry if DSN is provided.
 // NOTE: @sentry/node v8+ removed Sentry.Handlers; instrumentation is set up
 // via Sentry.init() here and Sentry.setupExpressErrorHandler(app) below.
@@ -73,8 +78,8 @@ const redisClient = require('./libs/redis');
 // Rate Limiting
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: 'Too many requests from this IP, please try again after 15 minutes',
+  max: 300, // limit each client IP to 300 requests per windowMs
+  message: { error: 'Too many requests. Please wait a few minutes and try again.' },
   standardHeaders: true,
   legacyHeaders: false,
   ...(redisClient && {

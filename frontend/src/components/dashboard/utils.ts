@@ -15,7 +15,7 @@ export function getUserLabel(conv: any): string {
     conv?.senderName ||
     conv?.username ||
     conv?.user ||
-    "Anonymous"
+    (conv?.externalUserId ? `User ${String(conv.externalUserId).slice(-8)}` : "Anonymous")
   );
 }
 
